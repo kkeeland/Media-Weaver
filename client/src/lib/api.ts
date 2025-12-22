@@ -32,12 +32,22 @@ export async function getVoices(): Promise<{ voices: { voice_id: string; name: s
   return res.json();
 }
 
-export async function generateVideo(prompt: string, aspectRatio: string = "16:9"): Promise<{ video?: { status: string; operationName?: string }; error?: string }> {
+export async function generateVideo(prompt: string, aspectRatio: string = "16:9"): Promise<{ video?: { status: string; operationName?: string; videoUrl?: string }; error?: string }> {
   const res = await fetch(`${API_BASE}/generate/video`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ prompt, aspectRatio }),
   });
+  return res.json();
+}
+
+export async function checkVideoStatus(operationName: string): Promise<{ video?: { status: string; videoUrl?: string }; error?: string }> {
+  const res = await fetch(`${API_BASE}/generate/video/${encodeURIComponent(operationName)}`);
+  return res.json();
+}
+
+export async function getBlotatoNetworks(): Promise<{ networks: string[]; error?: string }> {
+  const res = await fetch(`${API_BASE}/blotato/networks`);
   return res.json();
 }
 
