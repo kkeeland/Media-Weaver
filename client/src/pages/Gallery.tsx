@@ -2,8 +2,9 @@ import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { getRenders, deleteRender } from "@/lib/api";
+import { getRenders, deleteRender, getFeedbackForRender, createFeedback } from "@/lib/api";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,15 +15,19 @@ import {
   Clock, 
   ArrowUpDown, 
   Download, 
-  X, 
   ImageIcon, 
   Wand2,
   Trash2,
-  Copy
+  Copy,
+  Star,
+  MessageSquare,
+  ThumbsUp,
+  ThumbsDown,
+  Send
 } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
-import type { Render } from "@shared/schema";
+import type { Render, Feedback } from "@shared/schema";
 
 type SortOption = "newest" | "oldest";
 
@@ -31,6 +36,9 @@ export default function Gallery() {
   const [sortBy, setSortBy] = useState<SortOption>("newest");
   const [gridSize, setGridSize] = useState<"small" | "large">("large");
   const [selectedRender, setSelectedRender] = useState<Render | null>(null);
+  const [feedbackImageIndex, setFeedbackImageIndex] = useState<number | null>(null);
+  const [feedbackRating, setFeedbackRating] = useState<number>(0);
+  const [feedbackSuggestion, setFeedbackSuggestion] = useState("");
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -40,12 +48,29 @@ export default function Gallery() {
     queryFn: getRenders,
   });
 
+  const { data: feedbackList = [] } = useQuery({
+    queryKey: ["/api/renders", selectedRender?.id, "feedback"],
+    queryFn: () => selectedRender ? getFeedbackForRender(selectedRender.id) : Promise.resolve([]),
+    enabled: !!selectedRender,
+  });
+
   const deleteMutation = useMutation({
     mutationFn: deleteRender,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/renders"] });
       toast({ title: "Render deleted" });
       setSelectedRender(null);
+    },
+  });
+
+  const feedbackMutation = useMutation({
+    mutationFn: createFeedback,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/renders", selectedRender?.id, "feedback"] });
+      toast({ title: "Feedback submitted! Thank you." });
+      setFeedbackImageIndex(null);
+      setFeedbackRating(0);
+      setFeedbackSuggestion("");
     },
   });
 
@@ -98,6 +123,41 @@ export default function Gallery() {
   const handleCopyPrompt = (prompt: string) => {
     navigator.clipboard.writeText(prompt);
     toast({ title: "Prompt copied to clipboard" });
+  };
+
+  const handleSubmitFeedback = () => {
+    if (!selectedRender || feedbackImageIndex === null || feedbackRating === 0) return;
+    
+    feedbackMutation.mutate({
+      renderId: selectedRender.id,
+      imageIndex: feedbackImageIndex,
+      rating: feedbackRating,
+      suggestion: feedbackSuggestion || null,
+    });
+  };
+
+  const getImageFeedback = (imageIndex: number): Feedback | undefined => {
+    return feedbackList.find(fb => fb.imageIndex === imageIndex);
+  };
+
+  const renderStars = (rating: number, onClick?: (r: number) => void) => {
+    return (
+      <div className="flex gap-1">
+        {[1, 2, 3, 4, 5].map((star) => (
+          <button
+            key={star}
+            type="button"
+            onClick={() => onClick?.(star)}
+            className={`transition-colors ${onClick ? 'cursor-pointer hover:text-yellow-400' : 'cursor-default'}`}
+            disabled={!onClick}
+          >
+            <Star
+              className={`w-5 h-5 ${star <= rating ? 'fill-yellow-400 text-yellow-400' : 'text-muted-foreground'}`}
+            />
+          </button>
+        ))}
+      </div>
+    );
   };
 
   return (
@@ -231,8 +291,8 @@ export default function Gallery() {
             </div>
           )}
 
-          <Dialog open={!!selectedRender} onOpenChange={() => setSelectedRender(null)}>
-            <DialogContent className="max-w-4xl bg-card border-white/10">
+          <Dialog open={!!selectedRender} onOpenChange={() => { setSelectedRender(null); setFeedbackImageIndex(null); }}>
+            <DialogContent className="max-w-4xl bg-card border-white/10 max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle className="text-xl font-bold">Render Details</DialogTitle>
               </DialogHeader>
@@ -240,25 +300,95 @@ export default function Gallery() {
               {selectedRender && (
                 <div className="space-y-6">
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                    {selectedRender.outputImages.map((url, i) => (
-                      <div 
-                        key={i} 
-                        className="relative aspect-square rounded-lg overflow-hidden border border-white/10 group"
-                      >
-                        <img src={url} alt="" className="w-full h-full object-cover" />
-                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                          <Button 
-                            size="icon" 
-                            variant="ghost" 
-                            className="text-white hover:bg-white/20"
-                            onClick={() => handleDownload(url, i)}
-                          >
-                            <Download className="w-5 h-5" />
-                          </Button>
+                    {selectedRender.outputImages.map((url, i) => {
+                      const existingFeedback = getImageFeedback(i);
+                      return (
+                        <div 
+                          key={i} 
+                          className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all ${
+                            feedbackImageIndex === i ? 'border-primary ring-2 ring-primary/30' : 'border-white/10'
+                          } group`}
+                        >
+                          <img src={url} alt="" className="w-full h-full object-cover" />
+                          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2">
+                            <Button 
+                              size="icon" 
+                              variant="ghost" 
+                              className="text-white hover:bg-white/20"
+                              onClick={(e) => { e.stopPropagation(); handleDownload(url, i); }}
+                            >
+                              <Download className="w-5 h-5" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant={feedbackImageIndex === i ? "default" : "outline"}
+                              className="text-xs"
+                              onClick={(e) => { 
+                                e.stopPropagation(); 
+                                setFeedbackImageIndex(feedbackImageIndex === i ? null : i);
+                                if (existingFeedback) {
+                                  setFeedbackRating(existingFeedback.rating);
+                                  setFeedbackSuggestion(existingFeedback.suggestion || "");
+                                } else {
+                                  setFeedbackRating(0);
+                                  setFeedbackSuggestion("");
+                                }
+                              }}
+                              data-testid={`button-rate-image-${i}`}
+                            >
+                              <MessageSquare className="w-3 h-3 mr-1" /> Rate
+                            </Button>
+                          </div>
+                          {existingFeedback && (
+                            <div className="absolute top-2 left-2 bg-black/70 rounded px-2 py-1 flex items-center gap-1">
+                              <Star className="w-3 h-3 fill-yellow-400 text-yellow-400" />
+                              <span className="text-xs text-white">{existingFeedback.rating}</span>
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
+
+                  {feedbackImageIndex !== null && (
+                    <div className="bg-secondary/50 rounded-lg p-4 space-y-4 border border-primary/30">
+                      <div className="flex items-center gap-2">
+                        <MessageSquare className="w-4 h-4 text-primary" />
+                        <span className="font-medium text-white">Rate Image {feedbackImageIndex + 1}</span>
+                      </div>
+                      
+                      <div className="space-y-2">
+                        <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Rating</label>
+                        {renderStars(feedbackRating, setFeedbackRating)}
+                      </div>
+
+                      <div className="space-y-2">
+                        <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">
+                          Suggestions for improvement (optional)
+                        </label>
+                        <Textarea
+                          placeholder="What could make this better? e.g., brighter colors, different angle, more detail..."
+                          value={feedbackSuggestion}
+                          onChange={(e) => setFeedbackSuggestion(e.target.value)}
+                          className="bg-background/50 min-h-[80px]"
+                          data-testid="textarea-feedback-suggestion"
+                        />
+                      </div>
+
+                      <div className="flex gap-2 justify-end">
+                        <Button variant="outline" onClick={() => setFeedbackImageIndex(null)}>
+                          Cancel
+                        </Button>
+                        <Button 
+                          onClick={handleSubmitFeedback}
+                          disabled={feedbackRating === 0 || feedbackMutation.isPending}
+                          data-testid="button-submit-feedback"
+                        >
+                          <Send className="w-4 h-4 mr-2" /> Submit Feedback
+                        </Button>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="space-y-4 bg-secondary/30 rounded-lg p-4">
                     <div>
@@ -306,6 +436,31 @@ export default function Gallery() {
                               +{selectedRender.referenceImages.length - 4}
                             </div>
                           )}
+                        </div>
+                      </div>
+                    )}
+
+                    {feedbackList.length > 0 && (
+                      <div className="pt-4 border-t border-border">
+                        <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">
+                          Your Feedback ({feedbackList.length})
+                        </label>
+                        <div className="mt-2 space-y-2">
+                          {feedbackList.map((fb) => (
+                            <div key={fb.id} className="flex items-start gap-3 bg-background/30 rounded p-2">
+                              <div className="flex-shrink-0">
+                                <span className="text-xs text-muted-foreground">Image {fb.imageIndex + 1}</span>
+                                <div className="flex gap-0.5 mt-1">
+                                  {[1, 2, 3, 4, 5].map(s => (
+                                    <Star key={s} className={`w-3 h-3 ${s <= fb.rating ? 'fill-yellow-400 text-yellow-400' : 'text-muted-foreground/30'}`} />
+                                  ))}
+                                </div>
+                              </div>
+                              {fb.suggestion && (
+                                <p className="text-sm text-white/80 flex-1">{fb.suggestion}</p>
+                              )}
+                            </div>
+                          ))}
                         </div>
                       </div>
                     )}

@@ -1,4 +1,4 @@
-import type { Asset, InsertAsset, Project, InsertProject, IntegrationConfig, InsertIntegrationConfig, Render, InsertRender } from "@shared/schema";
+import type { Asset, InsertAsset, Project, InsertProject, IntegrationConfig, InsertIntegrationConfig, Render, InsertRender, Feedback, InsertFeedback } from "@shared/schema";
 
 const API_BASE = "/api";
 
@@ -176,4 +176,38 @@ export async function deleteRender(id: number): Promise<void> {
     method: "DELETE",
   });
   if (!res.ok) throw new Error("Failed to delete render");
+}
+
+// Feedback API
+export async function getFeedbackForRender(renderId: number): Promise<Feedback[]> {
+  const res = await fetch(`${API_BASE}/renders/${renderId}/feedback`);
+  if (!res.ok) throw new Error("Failed to fetch feedback");
+  return res.json();
+}
+
+export async function createFeedback(fb: InsertFeedback): Promise<Feedback> {
+  const res = await fetch(`${API_BASE}/feedback`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(fb),
+  });
+  if (!res.ok) throw new Error("Failed to create feedback");
+  return res.json();
+}
+
+export async function updateFeedback(id: number, fb: Partial<InsertFeedback>): Promise<Feedback> {
+  const res = await fetch(`${API_BASE}/feedback/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(fb),
+  });
+  if (!res.ok) throw new Error("Failed to update feedback");
+  return res.json();
+}
+
+export async function deleteFeedback(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/feedback/${id}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error("Failed to delete feedback");
 }

@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertAssetSchema, insertProjectSchema, insertIntegrationConfigSchema, insertRenderSchema } from "@shared/schema";
+import { insertAssetSchema, insertProjectSchema, insertIntegrationConfigSchema, insertRenderSchema, insertFeedbackSchema } from "@shared/schema";
 import { ai, generateImage } from "./replit_integrations/image";
 import { Modality } from "@google/genai";
 import { textToSpeech, getVoices, testElevenLabsConnection } from "./services/elevenlabs";
@@ -163,6 +163,49 @@ export async function registerRoutes(
       res.status(204).send();
     } catch (error) {
       res.status(500).json({ error: "Failed to delete render" });
+    }
+  });
+
+  // Feedback API
+  app.get("/api/renders/:renderId/feedback", async (req, res) => {
+    try {
+      const renderId = parseInt(req.params.renderId);
+      const feedbackList = await storage.getFeedbackForRender(renderId);
+      res.json(feedbackList);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch feedback" });
+    }
+  });
+
+  app.post("/api/feedback", async (req, res) => {
+    try {
+      const data = insertFeedbackSchema.parse(req.body);
+      const fb = await storage.createFeedback(data);
+      res.status(201).json(fb);
+    } catch (error) {
+      console.error("Error creating feedback:", error);
+      res.status(400).json({ error: "Invalid feedback data" });
+    }
+  });
+
+  app.patch("/api/feedback/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const data = insertFeedbackSchema.partial().parse(req.body);
+      const fb = await storage.updateFeedback(id, data);
+      res.json(fb);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid feedback data" });
+    }
+  });
+
+  app.delete("/api/feedback/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteFeedback(id);
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete feedback" });
     }
   });
 

@@ -4,6 +4,7 @@ import {
   projects,
   integrationConfigs,
   renders,
+  feedback,
   type User, 
   type InsertUser,
   type Asset,
@@ -13,7 +14,9 @@ import {
   type IntegrationConfig,
   type InsertIntegrationConfig,
   type Render,
-  type InsertRender
+  type InsertRender,
+  type Feedback,
+  type InsertFeedback
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc } from "drizzle-orm";
@@ -48,6 +51,12 @@ export interface IStorage {
   createRender(render: InsertRender): Promise<Render>;
   updateRender(id: number, render: Partial<InsertRender>): Promise<Render>;
   deleteRender(id: number): Promise<void>;
+  
+  // Feedback methods
+  getFeedbackForRender(renderId: number): Promise<Feedback[]>;
+  createFeedback(fb: InsertFeedback): Promise<Feedback>;
+  updateFeedback(id: number, fb: Partial<InsertFeedback>): Promise<Feedback>;
+  deleteFeedback(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -174,6 +183,25 @@ export class DatabaseStorage implements IStorage {
   
   async deleteRender(id: number): Promise<void> {
     await db.delete(renders).where(eq(renders.id, id));
+  }
+  
+  // Feedback methods
+  async getFeedbackForRender(renderId: number): Promise<Feedback[]> {
+    return await db.select().from(feedback).where(eq(feedback.renderId, renderId)).orderBy(desc(feedback.createdAt));
+  }
+  
+  async createFeedback(insertFeedback: InsertFeedback): Promise<Feedback> {
+    const [fb] = await db.insert(feedback).values(insertFeedback).returning();
+    return fb;
+  }
+  
+  async updateFeedback(id: number, updateData: Partial<InsertFeedback>): Promise<Feedback> {
+    const [fb] = await db.update(feedback).set(updateData).where(eq(feedback.id, id)).returning();
+    return fb;
+  }
+  
+  async deleteFeedback(id: number): Promise<void> {
+    await db.delete(feedback).where(eq(feedback.id, id));
   }
 }
 

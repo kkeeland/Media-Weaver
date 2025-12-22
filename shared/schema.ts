@@ -119,3 +119,19 @@ export const insertRenderSchema = createInsertSchema(renders).omit({
 });
 export type InsertRender = z.infer<typeof insertRenderSchema>;
 export type Render = typeof renders.$inferSelect;
+
+export const feedback = pgTable("feedback", {
+  id: serial("id").primaryKey(),
+  renderId: integer("render_id").notNull().references(() => renders.id, { onDelete: "cascade" }),
+  imageIndex: integer("image_index").notNull(),
+  rating: integer("rating").notNull(),
+  suggestion: text("suggestion"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertFeedbackSchema = createInsertSchema(feedback).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertFeedback = z.infer<typeof insertFeedbackSchema>;
+export type Feedback = typeof feedback.$inferSelect;
