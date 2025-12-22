@@ -2,6 +2,61 @@ import type { Asset, InsertAsset, Project, InsertProject, IntegrationConfig, Ins
 
 const API_BASE = "/api";
 
+// Generation APIs
+export interface GeneratedImage {
+  url: string;
+  revisedPrompt?: string;
+}
+
+export async function generateImages(prompt: string, n: number = 1): Promise<{ images: GeneratedImage[]; error?: string }> {
+  const res = await fetch(`${API_BASE}/generate/images`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt, n }),
+  });
+  return res.json();
+}
+
+export async function generateVoice(text: string, voiceId: string): Promise<Blob> {
+  const res = await fetch(`${API_BASE}/generate/voice`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, voiceId }),
+  });
+  if (!res.ok) throw new Error("Failed to generate voice");
+  return res.blob();
+}
+
+export async function getVoices(): Promise<{ voices: { voice_id: string; name: string }[] }> {
+  const res = await fetch(`${API_BASE}/voices`);
+  return res.json();
+}
+
+export async function generateVideo(prompt: string, aspectRatio: string = "16:9"): Promise<{ video?: { status: string; operationName?: string }; error?: string }> {
+  const res = await fetch(`${API_BASE}/generate/video`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt, aspectRatio }),
+  });
+  return res.json();
+}
+
+export async function postToBlotato(content: string, mediaUrls?: string[]): Promise<{ postId?: string; error?: string }> {
+  const res = await fetch(`${API_BASE}/blotato/post`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content, mediaUrls }),
+  });
+  return res.json();
+}
+
+export async function testIntegration(integrationId: string): Promise<{ connected: boolean }> {
+  const res = await fetch(`${API_BASE}/integrations/${integrationId}/test`, {
+    method: "POST",
+  });
+  return res.json();
+}
+
 // Assets API
 export async function getAssets(): Promise<Asset[]> {
   const res = await fetch(`${API_BASE}/assets`);
