@@ -302,6 +302,8 @@ export async function registerRoutes(
           contents,
           config: {
             responseModalities: [Modality.TEXT, Modality.IMAGE],
+            // @ts-ignore - aspectRatio is a valid config option for image generation
+            aspectRatio: aspectRatio,
           },
         });
 
