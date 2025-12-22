@@ -5,6 +5,8 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useState, useRef } from "react";
 import { 
   Wand2, 
@@ -17,14 +19,17 @@ import {
   Trash2,
   Plus,
   Info,
-  Upload
+  Upload,
+  Database,
+  Search,
+  Check
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { generateImages, createAsset, createRender } from "@/lib/api";
+import { generateImages, createAsset, createRender, getAssets } from "@/lib/api";
 import { useLocation, useSearch } from "wouter";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 
 interface ReferenceImage {
   id: string;
@@ -66,6 +71,48 @@ export default function Studio() {
     return [];
   });
   const [isUploading, setIsUploading] = useState(false);
+  const [showAssetPicker, setShowAssetPicker] = useState(false);
+  const [assetSearch, setAssetSearch] = useState("");
+  const [selectedAssetIds, setSelectedAssetIds] = useState<Set<number>>(new Set());
+
+  const { data: assets = [] } = useQuery({
+    queryKey: ["/api/assets"],
+    queryFn: getAssets,
+    enabled: showAssetPicker,
+  });
+
+  const imageAssets = assets.filter(a => a.type === "image");
+  const filteredAssets = assetSearch 
+    ? imageAssets.filter(a => 
+        a.title.toLowerCase().includes(assetSearch.toLowerCase()) ||
+        a.tags.some(t => t.toLowerCase().includes(assetSearch.toLowerCase()))
+      )
+    : imageAssets;
+
+  const handleAddFromAssets = () => {
+    const selected = imageAssets.filter(a => selectedAssetIds.has(a.id));
+    const newRefs = selected.map(a => ({
+      id: `asset-${a.id}`,
+      url: a.url,
+      name: a.title
+    }));
+    setRefImages(prev => [...prev, ...newRefs].slice(0, 10));
+    setShowAssetPicker(false);
+    setSelectedAssetIds(new Set());
+    setAssetSearch("");
+  };
+
+  const toggleAssetSelection = (id: number) => {
+    setSelectedAssetIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else if (refImages.length + next.size < 10) {
+        next.add(id);
+      }
+      return next;
+    });
+  };
 
   const handleDragStart = (e: React.DragEvent, id: string) => {
     e.dataTransfer.setData("text/plain", `[[reference ${id}]]`);
@@ -315,18 +362,30 @@ export default function Studio() {
                         </div>
                       ))}
                       {refImages.length < 10 && (
-                        <button 
-                          className="aspect-square rounded-md border border-dashed border-white/20 flex items-center justify-center hover:bg-white/5 transition-colors"
-                          onClick={() => fileInputRef.current?.click()}
-                          disabled={isUploading}
-                          data-testid="button-add-reference"
-                        >
-                          {isUploading ? (
-                            <Loader2 className="w-5 h-5 text-muted-foreground animate-spin" />
-                          ) : (
-                            <Plus className="w-5 h-5 text-muted-foreground" />
-                          )}
-                        </button>
+                        <div className="aspect-square rounded-md border border-dashed border-white/20 flex flex-col items-center justify-center hover:bg-white/5 transition-colors gap-1">
+                          <button 
+                            className="flex-1 w-full flex items-center justify-center hover:bg-white/10 rounded-t-md transition-colors"
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={isUploading}
+                            data-testid="button-upload-reference"
+                            title="Upload from device"
+                          >
+                            {isUploading ? (
+                              <Loader2 className="w-4 h-4 text-muted-foreground animate-spin" />
+                            ) : (
+                              <Upload className="w-4 h-4 text-muted-foreground" />
+                            )}
+                          </button>
+                          <div className="w-full h-px bg-white/10" />
+                          <button 
+                            className="flex-1 w-full flex items-center justify-center hover:bg-white/10 rounded-b-md transition-colors"
+                            onClick={() => setShowAssetPicker(true)}
+                            data-testid="button-pick-from-assets"
+                            title="Choose from Asset Database"
+                          >
+                            <Database className="w-4 h-4 text-muted-foreground" />
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -484,6 +543,80 @@ export default function Studio() {
 
         </div>
       </main>
+
+      <Dialog open={showAssetPicker} onOpenChange={setShowAssetPicker}>
+        <DialogContent className="max-w-3xl bg-card border-white/10">
+          <DialogHeader>
+            <DialogTitle>Select from Asset Database</DialogTitle>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                placeholder="Search assets..."
+                value={assetSearch}
+                onChange={(e) => setAssetSearch(e.target.value)}
+                className="pl-10"
+                data-testid="input-asset-search"
+              />
+            </div>
+
+            <div className="max-h-[400px] overflow-y-auto">
+              {filteredAssets.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <Database className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                  <p>No images in your Asset Database</p>
+                  <p className="text-sm">Upload images to the Asset Database first</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-4 gap-3">
+                  {filteredAssets.map((asset) => (
+                    <div
+                      key={asset.id}
+                      className={`relative aspect-square rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
+                        selectedAssetIds.has(asset.id) 
+                          ? 'border-primary ring-2 ring-primary/30' 
+                          : 'border-white/10 hover:border-white/30'
+                      }`}
+                      onClick={() => toggleAssetSelection(asset.id)}
+                      data-testid={`asset-option-${asset.id}`}
+                    >
+                      <img src={asset.url} alt={asset.title} className="w-full h-full object-cover" />
+                      {selectedAssetIds.has(asset.id) && (
+                        <div className="absolute top-1 right-1 w-5 h-5 rounded-full bg-primary flex items-center justify-center">
+                          <Check className="w-3 h-3 text-black" />
+                        </div>
+                      )}
+                      <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-2">
+                        <p className="text-xs text-white truncate">{asset.title}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between pt-4 border-t border-border">
+              <span className="text-sm text-muted-foreground">
+                {selectedAssetIds.size} selected (max {10 - refImages.length} more)
+              </span>
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={() => setShowAssetPicker(false)}>
+                  Cancel
+                </Button>
+                <Button 
+                  onClick={handleAddFromAssets} 
+                  disabled={selectedAssetIds.size === 0}
+                  data-testid="button-confirm-assets"
+                >
+                  Add {selectedAssetIds.size} Image{selectedAssetIds.size !== 1 ? 's' : ''}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

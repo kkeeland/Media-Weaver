@@ -1,41 +1,64 @@
 import { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { getAssets } from "@/lib/api";
+import { getRenders, deleteRender } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Search, Grid3X3, LayoutGrid, Calendar, ArrowUpDown, Download, X, ImageIcon } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { 
+  Search, 
+  Grid3X3, 
+  LayoutGrid, 
+  Clock, 
+  ArrowUpDown, 
+  Download, 
+  X, 
+  ImageIcon, 
+  Wand2,
+  Trash2,
+  Copy
+} from "lucide-react";
+import { format } from "date-fns";
+import { useToast } from "@/hooks/use-toast";
+import type { Render } from "@shared/schema";
 
-type SortOption = "newest" | "oldest" | "name-asc" | "name-desc";
+type SortOption = "newest" | "oldest";
 
 export default function Gallery() {
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<SortOption>("newest");
   const [gridSize, setGridSize] = useState<"small" | "large">("large");
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [selectedRender, setSelectedRender] = useState<Render | null>(null);
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
 
-  const { data: assets = [], isLoading } = useQuery({
-    queryKey: ["/api/assets"],
-    queryFn: getAssets,
+  const { data: renders = [], isLoading } = useQuery({
+    queryKey: ["/api/renders"],
+    queryFn: getRenders,
   });
 
-  const filteredAndSortedAssets = useMemo(() => {
-    // Start with image assets only (this is an image gallery)
-    let result = assets.filter((asset) => asset.type === "image");
+  const deleteMutation = useMutation({
+    mutationFn: deleteRender,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/renders"] });
+      toast({ title: "Render deleted" });
+      setSelectedRender(null);
+    },
+  });
 
-    // Filter by search
+  const filteredAndSortedRenders = useMemo(() => {
+    let result = [...renders];
+
     if (search) {
       const searchLower = search.toLowerCase();
-      result = result.filter(
-        (asset) =>
-          asset.title.toLowerCase().includes(searchLower) ||
-          asset.tags.some((tag) => tag.toLowerCase().includes(searchLower))
+      result = result.filter((render) =>
+        render.prompt.toLowerCase().includes(searchLower)
       );
     }
 
-    // Sort
     switch (sortBy) {
       case "newest":
         result.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -43,48 +66,69 @@ export default function Gallery() {
       case "oldest":
         result.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
         break;
-      case "name-asc":
-        result.sort((a, b) => a.title.localeCompare(b.title));
-        break;
-      case "name-desc":
-        result.sort((a, b) => b.title.localeCompare(a.title));
-        break;
     }
 
     return result;
-  }, [assets, search, sortBy]);
+  }, [renders, search, sortBy]);
 
-  const imageAssets = filteredAndSortedAssets;
+  const handleRegenerate = (render: Render) => {
+    const params = new URLSearchParams({
+      prompt: render.prompt,
+      aspectRatio: render.aspectRatio,
+    });
+    if (render.referenceImages?.length) {
+      params.set("refs", JSON.stringify(render.referenceImages));
+    }
+    setLocation(`/studio?${params.toString()}`);
+  };
+
+  const handleDownload = (url: string, index: number) => {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `render-${index + 1}.png`;
+    link.click();
+  };
+
+  const handleDownloadAll = (render: Render) => {
+    render.outputImages.forEach((url, i) => {
+      setTimeout(() => handleDownload(url, i), i * 200);
+    });
+  };
+
+  const handleCopyPrompt = (prompt: string) => {
+    navigator.clipboard.writeText(prompt);
+    toast({ title: "Prompt copied to clipboard" });
+  };
 
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
       <main className="ml-64 p-8">
         <div className="max-w-7xl mx-auto">
-          {/* Header */}
           <div className="flex items-center justify-between mb-8">
             <div>
               <h1 className="text-3xl font-heading font-bold text-white" data-testid="text-gallery-title">
-                Image Gallery
+                Gallery
               </h1>
               <p className="text-muted-foreground mt-1">
-                Browse all your generated images
+                All your generated images with prompts and settings
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
               <span className="text-sm text-muted-foreground">
-                {imageAssets.length} images
+                {filteredAndSortedRenders.length} renders
               </span>
+              <Button onClick={() => setLocation("/studio")} data-testid="button-new-render">
+                <Wand2 className="w-4 h-4 mr-2" /> New Render
+              </Button>
             </div>
           </div>
 
-          {/* Filters and Controls */}
           <div className="glass-card p-4 mb-6 flex flex-wrap items-center gap-4">
-            {/* Search */}
             <div className="relative flex-1 min-w-[200px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                placeholder="Search by name or tag..."
+                placeholder="Search by prompt..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-10 bg-background/50"
@@ -92,7 +136,6 @@ export default function Gallery() {
               />
             </div>
 
-            {/* Sort */}
             <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
               <SelectTrigger className="w-[150px]" data-testid="select-sort-by">
                 <ArrowUpDown className="w-4 h-4 mr-2" />
@@ -101,12 +144,9 @@ export default function Gallery() {
               <SelectContent>
                 <SelectItem value="newest">Newest First</SelectItem>
                 <SelectItem value="oldest">Oldest First</SelectItem>
-                <SelectItem value="name-asc">Name A-Z</SelectItem>
-                <SelectItem value="name-desc">Name Z-A</SelectItem>
               </SelectContent>
             </Select>
 
-            {/* Grid size toggle */}
             <div className="flex items-center gap-1 border border-border rounded-lg p-1">
               <Button
                 variant={gridSize === "large" ? "secondary" : "ghost"}
@@ -127,23 +167,22 @@ export default function Gallery() {
             </div>
           </div>
 
-          {/* Gallery Grid */}
           {isLoading ? (
             <div className="grid gap-4" style={{ gridTemplateColumns: gridSize === "large" ? "repeat(3, 1fr)" : "repeat(5, 1fr)" }}>
               {[...Array(9)].map((_, i) => (
-                <div
-                  key={i}
-                  className="aspect-square bg-muted/20 rounded-xl animate-pulse"
-                />
+                <div key={i} className="aspect-square bg-muted/20 rounded-xl animate-pulse" />
               ))}
             </div>
-          ) : imageAssets.length === 0 ? (
+          ) : filteredAndSortedRenders.length === 0 ? (
             <div className="glass-card p-12 text-center">
               <ImageIcon className="w-16 h-16 mx-auto text-muted-foreground/30 mb-4" />
-              <h3 className="text-lg font-medium text-white mb-2">No images yet</h3>
-              <p className="text-muted-foreground">
+              <h3 className="text-lg font-medium text-white mb-2">No renders yet</h3>
+              <p className="text-muted-foreground mb-4">
                 Generate some images in the Studio to see them here
               </p>
+              <Button onClick={() => setLocation("/studio")}>
+                <Wand2 className="w-4 h-4 mr-2" /> Go to Studio
+              </Button>
             </div>
           ) : (
             <div
@@ -152,84 +191,139 @@ export default function Gallery() {
                 gridTemplateColumns: gridSize === "large" ? "repeat(3, 1fr)" : "repeat(5, 1fr)",
               }}
             >
-              {imageAssets.map((asset) => (
+              {filteredAndSortedRenders.map((render) => (
                 <div
-                  key={asset.id}
-                  className="group relative aspect-square rounded-xl overflow-hidden border border-border/50 hover:border-primary/50 transition-all cursor-pointer"
-                  onClick={() => setSelectedImage(asset.url)}
-                  data-testid={`card-gallery-image-${asset.id}`}
+                  key={render.id}
+                  className="group relative rounded-xl overflow-hidden border border-border/50 hover:border-primary/50 transition-all cursor-pointer bg-card"
+                  onClick={() => setSelectedRender(render)}
+                  data-testid={`card-render-${render.id}`}
                 >
-                  <img
-                    src={asset.url}
-                    alt={asset.title}
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
-                    <div className="absolute bottom-0 left-0 right-0 p-4">
-                      <h4 className="text-white font-medium truncate">{asset.title}</h4>
-                      <div className="flex items-center gap-2 text-xs text-white/60 mt-1">
-                        <Calendar className="w-3 h-3" />
-                        {new Date(asset.createdAt).toLocaleDateString()}
+                  <div className="aspect-square">
+                    {render.outputImages[0] ? (
+                      <img
+                        src={render.outputImages[0]}
+                        alt={render.prompt}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-muted/20 flex items-center justify-center">
+                        <Wand2 className="w-8 h-8 text-muted-foreground" />
                       </div>
-                      {asset.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mt-2">
-                          {asset.tags.slice(0, 3).map((tag) => (
-                            <span
-                              key={tag}
-                              className="px-2 py-0.5 bg-white/10 rounded text-xs text-white/70"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                    )}
+                  </div>
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="absolute bottom-0 left-0 right-0 p-4">
+                      <p className="text-white text-sm line-clamp-2 mb-2">{render.prompt}</p>
+                      <div className="flex items-center gap-2 text-xs text-white/60">
+                        <Clock className="w-3 h-3" />
+                        {format(new Date(render.createdAt), "MMM d, yyyy")}
+                        <span className="ml-auto bg-white/10 px-2 py-0.5 rounded">{render.aspectRatio}</span>
+                      </div>
                     </div>
                   </div>
+                  {render.outputImages.length > 1 && (
+                    <div className="absolute top-2 right-2 bg-black/60 rounded px-2 py-1 text-xs text-white">
+                      +{render.outputImages.length - 1}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
           )}
 
-          {/* Lightbox Dialog */}
-          <Dialog open={!!selectedImage} onOpenChange={() => setSelectedImage(null)}>
-            <DialogContent className="max-w-4xl bg-background/95 backdrop-blur-xl border-border p-0">
-              <div className="relative">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="absolute top-4 right-4 z-10 bg-black/50 hover:bg-black/70"
-                  onClick={() => setSelectedImage(null)}
-                  data-testid="button-close-lightbox"
-                >
-                  <X className="w-4 h-4" />
-                </Button>
-                {selectedImage && (
-                  <img
-                    src={selectedImage}
-                    alt="Full size"
-                    className="w-full max-h-[80vh] object-contain rounded-lg"
-                    data-testid="img-lightbox"
-                  />
-                )}
-                <div className="absolute bottom-4 right-4 flex gap-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      if (selectedImage) {
-                        const link = document.createElement("a");
-                        link.href = selectedImage;
-                        link.download = "generated-image.png";
-                        link.click();
-                      }
-                    }}
-                    data-testid="button-download-image"
-                  >
-                    <Download className="w-4 h-4 mr-2" />
-                    Download
-                  </Button>
+          <Dialog open={!!selectedRender} onOpenChange={() => setSelectedRender(null)}>
+            <DialogContent className="max-w-4xl bg-card border-white/10">
+              <DialogHeader>
+                <DialogTitle className="text-xl font-bold">Render Details</DialogTitle>
+              </DialogHeader>
+              
+              {selectedRender && (
+                <div className="space-y-6">
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                    {selectedRender.outputImages.map((url, i) => (
+                      <div 
+                        key={i} 
+                        className="relative aspect-square rounded-lg overflow-hidden border border-white/10 group"
+                      >
+                        <img src={url} alt="" className="w-full h-full object-cover" />
+                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                          <Button 
+                            size="icon" 
+                            variant="ghost" 
+                            className="text-white hover:bg-white/20"
+                            onClick={() => handleDownload(url, i)}
+                          >
+                            <Download className="w-5 h-5" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="space-y-4 bg-secondary/30 rounded-lg p-4">
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Prompt</label>
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          className="h-6 text-xs"
+                          onClick={() => handleCopyPrompt(selectedRender.prompt)}
+                        >
+                          <Copy className="w-3 h-3 mr-1" /> Copy
+                        </Button>
+                      </div>
+                      <p className="text-white mt-1">{selectedRender.prompt}</p>
+                    </div>
+                    
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Aspect Ratio</label>
+                        <p className="text-white mt-1">{selectedRender.aspectRatio}</p>
+                      </div>
+                      <div>
+                        <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Model</label>
+                        <p className="text-white mt-1">{selectedRender.model}</p>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Created</label>
+                      <p className="text-white mt-1">{format(new Date(selectedRender.createdAt), "MMMM d, yyyy 'at' h:mm a")}</p>
+                    </div>
+
+                    {selectedRender.referenceImages?.length > 0 && (
+                      <div>
+                        <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Reference Images ({selectedRender.referenceImages.length})</label>
+                        <div className="flex gap-2 mt-2">
+                          {selectedRender.referenceImages.slice(0, 4).map((url, i) => (
+                            <div key={i} className="w-12 h-12 rounded border border-white/10 overflow-hidden">
+                              <img src={url} alt="" className="w-full h-full object-cover" />
+                            </div>
+                          ))}
+                          {selectedRender.referenceImages.length > 4 && (
+                            <div className="w-12 h-12 rounded border border-white/10 bg-secondary flex items-center justify-center text-xs text-muted-foreground">
+                              +{selectedRender.referenceImages.length - 4}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex gap-3 justify-end">
+                    <Button variant="outline" onClick={() => handleDownloadAll(selectedRender)}>
+                      <Download className="w-4 h-4 mr-2" /> Download All
+                    </Button>
+                    <Button variant="outline" onClick={() => handleRegenerate(selectedRender)}>
+                      <Wand2 className="w-4 h-4 mr-2" /> Edit in Studio
+                    </Button>
+                    <Button variant="destructive" onClick={() => deleteMutation.mutate(selectedRender.id)}>
+                      <Trash2 className="w-4 h-4 mr-2" /> Delete
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              )}
             </DialogContent>
           </Dialog>
         </div>

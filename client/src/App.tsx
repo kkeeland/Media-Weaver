@@ -9,14 +9,12 @@ import Studio from "@/pages/Studio";
 import Integrations from "@/pages/Integrations";
 import Assets from "@/pages/Assets";
 import Gallery from "@/pages/Gallery";
-import Renders from "@/pages/Renders";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Dashboard} />
       <Route path="/studio" component={Studio} />
-      <Route path="/renders" component={Renders} />
       <Route path="/gallery" component={Gallery} />
       <Route path="/assets" component={Assets} />
       <Route path="/integrations" component={Integrations} />
