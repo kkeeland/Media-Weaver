@@ -2,7 +2,8 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertAssetSchema, insertProjectSchema, insertIntegrationConfigSchema } from "@shared/schema";
-import { generateImagesWithGemini, testGeminiImageConnection } from "./services/gemini-image";
+import { ai, generateImage } from "./replit_integrations/image";
+import { Modality } from "@google/genai";
 import { textToSpeech, getVoices, testElevenLabsConnection } from "./services/elevenlabs";
 import { createBlotatoPost, getBlotatoNetworks, testBlotatoConnection } from "./services/blotato";
 import { generateVideo, checkVideoStatus, testVeoConnection } from "./services/veo";
@@ -129,9 +130,15 @@ export async function registerRoutes(
       switch (integrationId) {
         case "gemini":
         case "openai":
-          const geminiKey = process.env.GOOGLE_AI_API_KEY;
-          if (geminiKey) {
-            connected = await testGeminiImageConnection(geminiKey);
+          // Using managed Gemini - test connection
+          try {
+            const testResponse = await ai.models.generateContent({
+              model: "gemini-2.5-flash",
+              contents: "test",
+            });
+            connected = !!testResponse;
+          } catch {
+            connected = false;
           }
           break;
         case "elevenlabs":
@@ -160,32 +167,68 @@ export async function registerRoutes(
     }
   });
 
-  // Image Generation API (Gemini Nano Banana)
+  // Image Generation API (Gemini Nano Banana via Replit AI Integrations)
   app.post("/api/generate/images", async (req, res) => {
     try {
-      const apiKey = process.env.GOOGLE_AI_API_KEY;
-      if (!apiKey) {
-        return res.status(400).json({ error: "Google AI API key not configured" });
-      }
-
       const { prompt, n = 1, referenceImages = [] } = req.body;
       
       if (!prompt) {
         return res.status(400).json({ error: "Prompt is required" });
       }
 
-      const result = await generateImagesWithGemini(apiKey, { 
-        prompt, 
-        n: Math.min(n, 4),
-        referenceImages: referenceImages.slice(0, 10)
-      });
-      
-      if (result.error) {
-        return res.status(500).json({ error: result.error });
+      const images: { url: string; base64?: string; mimeType?: string }[] = [];
+      const generateCount = Math.min(n, 4);
+
+      for (let i = 0; i < generateCount; i++) {
+        const contents: any[] = [];
+        
+        if (referenceImages.length > 0) {
+          const parts: any[] = [];
+          for (const refImage of referenceImages.slice(0, 10)) {
+            if (refImage.startsWith('data:')) {
+              const matches = refImage.match(/^data:([^;]+);base64,(.+)$/);
+              if (matches) {
+                parts.push({
+                  inlineData: {
+                    mimeType: matches[1],
+                    data: matches[2]
+                  }
+                });
+              }
+            }
+          }
+          parts.push({ text: prompt });
+          contents.push({ role: "user", parts });
+        } else {
+          contents.push({ role: "user", parts: [{ text: prompt }] });
+        }
+
+        const response = await ai.models.generateContent({
+          model: "gemini-2.5-flash-image",
+          contents,
+          config: {
+            responseModalities: [Modality.TEXT, Modality.IMAGE],
+          },
+        });
+
+        const candidate = response.candidates?.[0];
+        const imagePart = candidate?.content?.parts?.find(
+          (part: any) => part.inlineData
+        );
+
+        if (imagePart?.inlineData?.data) {
+          const mimeType = imagePart.inlineData.mimeType || "image/png";
+          images.push({
+            url: `data:${mimeType};base64,${imagePart.inlineData.data}`,
+            base64: imagePart.inlineData.data,
+            mimeType,
+          });
+        }
       }
 
-      res.json({ images: result.images });
+      res.json({ images });
     } catch (error) {
+      console.error("Image generation error:", error);
       res.status(500).json({ error: "Image generation failed" });
     }
   });
