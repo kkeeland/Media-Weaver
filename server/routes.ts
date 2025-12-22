@@ -258,7 +258,7 @@ export async function registerRoutes(
   // Image Generation API (Gemini Nano Banana via Replit AI Integrations)
   app.post("/api/generate/images", async (req, res) => {
     try {
-      const { prompt, n = 1, referenceImages = [] } = req.body;
+      const { prompt, n = 1, referenceImages = [], aspectRatio = "1:1", resolution = "1K" } = req.body;
       
       if (!prompt) {
         return res.status(400).json({ error: "Prompt is required" });
@@ -266,6 +266,12 @@ export async function registerRoutes(
 
       const images: { url: string; base64?: string; mimeType?: string }[] = [];
       const generateCount = Math.min(n, 4);
+      
+      // Build enhanced prompt with aspect ratio instruction
+      const aspectInstruction = aspectRatio !== "1:1" 
+        ? ` Generate this image in ${aspectRatio} aspect ratio.` 
+        : "";
+      const enhancedPrompt = prompt + aspectInstruction;
 
       for (let i = 0; i < generateCount; i++) {
         const contents: any[] = [];
@@ -285,10 +291,10 @@ export async function registerRoutes(
               }
             }
           }
-          parts.push({ text: prompt });
+          parts.push({ text: enhancedPrompt });
           contents.push({ role: "user", parts });
         } else {
-          contents.push({ role: "user", parts: [{ text: prompt }] });
+          contents.push({ role: "user", parts: [{ text: enhancedPrompt }] });
         }
 
         const response = await ai.models.generateContent({

@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useState, useRef } from "react";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { useState, useRef, useEffect } from "react";
 import { 
   Wand2, 
   Play, 
@@ -22,14 +23,19 @@ import {
   Upload,
   Database,
   Search,
-  Check
+  Check,
+  History,
+  RotateCcw,
+  Clock
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { generateImages, createAsset, createRender, getAssets } from "@/lib/api";
+import { generateImages, createAsset, createRender, getAssets, getRenders } from "@/lib/api";
 import { useLocation, useSearch } from "wouter";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
+import { format } from "date-fns";
+import type { Render } from "@shared/schema";
 
 interface ReferenceImage {
   id: string;
@@ -52,6 +58,14 @@ export default function Studio() {
   const [aspectRatio, setAspectRatio] = useState(() => {
     const params = new URLSearchParams(searchString);
     return params.get("aspectRatio") || "1:1";
+  });
+  const [variationCount, setVariationCount] = useState(() => {
+    const params = new URLSearchParams(searchString);
+    return parseInt(params.get("variations") || "1");
+  });
+  const [resolution, setResolution] = useState(() => {
+    const params = new URLSearchParams(searchString);
+    return params.get("resolution") || "1K";
   });
   const [refImages, setRefImages] = useState<ReferenceImage[]>(() => {
     const params = new URLSearchParams(searchString);
@@ -79,6 +93,11 @@ export default function Studio() {
     queryKey: ["/api/assets"],
     queryFn: getAssets,
     enabled: showAssetPicker,
+  });
+
+  const { data: renders = [] } = useQuery({
+    queryKey: ["/api/renders"],
+    queryFn: getRenders,
   });
 
   const imageAssets = assets.filter(a => a.type === "image");
@@ -146,7 +165,6 @@ export default function Studio() {
             name: file.name
           }]);
 
-          // Save to asset database
           try {
             await createAsset({
               title: file.name.replace(/\.[^/.]+$/, ""),
@@ -194,7 +212,13 @@ export default function Studio() {
     
     try {
       const referenceBase64 = refImages.map(img => img.url);
-      const result = await generateImages(prompt, 1, referenceBase64);
+      const result = await generateImages({
+        prompt,
+        n: variationCount,
+        referenceImages: referenceBase64,
+        aspectRatio,
+        resolution
+      });
       
       if (result.error) {
         toast({
@@ -210,7 +234,6 @@ export default function Studio() {
         setGeneratedImages(imageUrls);
         setSelectedImage(imageUrls[0]);
 
-        // Save generated images to asset database
         for (const img of result.images) {
           try {
             await createAsset({
@@ -226,7 +249,6 @@ export default function Studio() {
         }
         queryClient.invalidateQueries({ queryKey: ["/api/assets"] });
 
-        // Save render to history
         try {
           await createRender({
             prompt,
@@ -234,7 +256,7 @@ export default function Studio() {
             model: "Nano Pro v2",
             referenceImages: referenceBase64,
             outputImages: imageUrls,
-            settings: null
+            settings: { variationCount, resolution }
           });
           queryClient.invalidateQueries({ queryKey: ["/api/renders"] });
         } catch (err) {
@@ -255,6 +277,34 @@ export default function Studio() {
     } finally {
       setIsGenerating(false);
     }
+  };
+
+  const handleLoadRender = (render: Render) => {
+    setPrompt(render.prompt);
+    setAspectRatio(render.aspectRatio);
+    setGeneratedImages(render.outputImages);
+    setSelectedImage(render.outputImages[0] || null);
+    
+    if (render.referenceImages?.length > 0) {
+      setRefImages(render.referenceImages.map((url, i) => ({
+        id: `loaded-${i}`,
+        url,
+        name: `Reference ${i + 1}`
+      })));
+    } else {
+      setRefImages([]);
+    }
+    
+    const settings = render.settings as { variationCount?: number; resolution?: string } | null;
+    if (settings) {
+      if (settings.variationCount) setVariationCount(settings.variationCount);
+      if (settings.resolution) setResolution(settings.resolution);
+    }
+    
+    toast({
+      title: "Render loaded",
+      description: "Settings restored. Make changes and regenerate!",
+    });
   };
 
   const handlePostToBlotato = () => {
@@ -278,15 +328,17 @@ export default function Studio() {
       <main className="flex-1 ml-64 flex flex-col h-screen">
         <header className="h-16 border-b border-border bg-background/50 backdrop-blur-md flex items-center justify-between px-6 shrink-0 z-10">
           <div className="flex items-center gap-4">
-            <h1 className="font-heading font-bold text-lg">Untitled Project</h1>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-white/10 text-muted-foreground">Draft</span>
+            <h1 className="font-heading font-bold text-lg">Studio</h1>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-white/10 text-muted-foreground">
+              {renders.length} renders
+            </span>
           </div>
           
           <div className="flex items-center gap-3">
-             <Button variant="outline" size="sm" className="gap-2">
+             <Button variant="outline" size="sm" className="gap-2" data-testid="button-export">
                <Download className="w-4 h-4" /> Export
              </Button>
-             <Button size="sm" className="gap-2 bg-accent hover:bg-accent/90 text-white" onClick={handlePostToBlotato}>
+             <Button size="sm" className="gap-2 bg-accent hover:bg-accent/90 text-white" onClick={handlePostToBlotato} data-testid="button-post-blotato">
                <Share2 className="w-4 h-4" /> Post to Blotato
              </Button>
           </div>
@@ -297,9 +349,9 @@ export default function Studio() {
           <div className="w-80 border-r border-border bg-card/30 flex flex-col overflow-y-auto">
             <Tabs defaultValue="generate" className="w-full">
               <TabsList className="w-full grid grid-cols-3 rounded-none bg-transparent border-b border-border p-0 h-12">
-                <TabsTrigger value="generate" className="rounded-none data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:text-primary text-xs uppercase tracking-wider h-full">Generate</TabsTrigger>
-                <TabsTrigger value="edit" className="rounded-none data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:text-primary text-xs uppercase tracking-wider h-full">Edit</TabsTrigger>
-                <TabsTrigger value="audio" className="rounded-none data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:text-primary text-xs uppercase tracking-wider h-full">Audio</TabsTrigger>
+                <TabsTrigger value="generate" className="rounded-none data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:text-primary text-xs uppercase tracking-wider h-full" data-testid="tab-generate">Generate</TabsTrigger>
+                <TabsTrigger value="edit" className="rounded-none data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:text-primary text-xs uppercase tracking-wider h-full" data-testid="tab-edit">Edit</TabsTrigger>
+                <TabsTrigger value="audio" className="rounded-none data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:text-primary text-xs uppercase tracking-wider h-full" data-testid="tab-audio">Audio</TabsTrigger>
               </TabsList>
               
               <div className="p-4 space-y-6">
@@ -324,7 +376,7 @@ export default function Studio() {
                             <Info className="w-3 h-3 text-muted-foreground" />
                          </TooltipTrigger>
                          <TooltipContent>
-                           <p>Drag images into prompt to use as reference.</p>
+                           <p>Add reference images to guide the AI.</p>
                          </TooltipContent>
                        </Tooltip>
                     </div>
@@ -349,9 +401,6 @@ export default function Studio() {
                           data-testid={`ref-image-${img.id}`}
                         >
                           <img src={img.url} className="w-full h-full object-cover" alt={img.name} />
-                          <div className="absolute top-1 left-1 px-1 py-0.5 bg-black/70 rounded text-[8px] text-white/70 font-mono opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                            ID: {img.id.slice(0, 6)}
-                          </div>
                           <button 
                             className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white"
                             onClick={() => handleRemoveRef(img.id)}
@@ -395,10 +444,34 @@ export default function Studio() {
                       <Label>Model</Label>
                       <span className="text-xs text-primary font-mono">Nano Pro v2</span>
                     </div>
+                    
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Label>Variations</Label>
+                        <span className="text-xs text-primary font-mono">{variationCount}</span>
+                      </div>
+                      <div className="flex gap-2">
+                        {[1, 2, 3, 4].map((n) => (
+                          <button
+                            key={n}
+                            onClick={() => setVariationCount(n)}
+                            className={`flex-1 py-2 rounded text-sm font-medium transition-all ${
+                              variationCount === n 
+                                ? 'bg-primary text-black' 
+                                : 'bg-secondary/50 text-muted-foreground hover:bg-secondary'
+                            }`}
+                            data-testid={`button-variation-${n}`}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    
                     <div className="flex items-center justify-between">
                       <Label>Aspect Ratio</Label>
                       <select 
-                        className="bg-transparent border border-white/10 rounded text-sm p-1" 
+                        className="bg-secondary/50 border border-white/10 rounded text-sm p-1.5" 
                         data-testid="select-aspect-ratio"
                         value={aspectRatio}
                         onChange={(e) => setAspectRatio(e.target.value)}
@@ -406,6 +479,22 @@ export default function Studio() {
                         <option value="1:1">1:1 Square</option>
                         <option value="16:9">16:9 Landscape</option>
                         <option value="9:16">9:16 Portrait</option>
+                        <option value="4:3">4:3 Standard</option>
+                        <option value="3:4">3:4 Portrait</option>
+                      </select>
+                    </div>
+                    
+                    <div className="flex items-center justify-between">
+                      <Label>Resolution</Label>
+                      <select 
+                        className="bg-secondary/50 border border-white/10 rounded text-sm p-1.5" 
+                        data-testid="select-resolution"
+                        value={resolution}
+                        onChange={(e) => setResolution(e.target.value)}
+                      >
+                        <option value="1K">1K (1024px)</option>
+                        <option value="2K">2K (2048px)</option>
+                        <option value="4K">4K (4096px)</option>
                       </select>
                     </div>
                   </div>
@@ -419,11 +508,11 @@ export default function Studio() {
                   >
                     {isGenerating ? (
                       <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Generating...
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Generating {variationCount}...
                       </>
                     ) : (
                       <>
-                        <Wand2 className="w-4 h-4 mr-2" /> Generate Variations
+                        <Wand2 className="w-4 h-4 mr-2" /> Generate {variationCount} Variation{variationCount > 1 ? 's' : ''}
                       </>
                     )}
                   </Button>
@@ -447,99 +536,135 @@ export default function Studio() {
 
                  <TabsContent value="audio" className="mt-0 space-y-6">
                    <div className="space-y-4">
-                     <Label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Voiceover (ElevenLabs)</Label>
+                     <Label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">ElevenLabs Voice</Label>
                      
                      <div className="space-y-2">
-                       <Label>Voice Model</Label>
-                       <select className="w-full bg-secondary/50 border border-white/10 rounded-md p-2 text-sm">
-                         <option>Adam (American, Deep)</option>
-                         <option>Rachel (British, Clear)</option>
-                         <option>Mimi (Australian, Playful)</option>
+                       <Label>Voice Character</Label>
+                       <select className="w-full bg-secondary/50 border border-white/10 rounded p-2 text-sm">
+                         <option>Rachel - Calm Female</option>
+                         <option>Adam - Deep Male</option>
+                         <option>Bella - Young Female</option>
                        </select>
                      </div>
                      
                      <div className="space-y-2">
                        <Label>Script</Label>
-                       <Textarea className="min-h-[100px] bg-secondary/50 border-white/10" placeholder="Type what you want the AI to say..." />
+                       <Textarea placeholder="Enter your voiceover script..." className="min-h-[100px]" />
                      </div>
-
-                     <Button variant="secondary" className="w-full">
-                       <Play className="w-4 h-4 mr-2" /> Preview Voice
-                     </Button>
-                  </div>
+                   </div>
                  </TabsContent>
-
               </div>
             </Tabs>
           </div>
 
-          <div className="flex-1 bg-[#0a0a0a] relative flex flex-col">
-            
-            <div className="flex-1 flex items-center justify-center p-8 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-gray-900/50 to-transparent">
+          <div className="flex-1 flex flex-col relative">
+            <div className="flex-1 flex items-center justify-center p-8 overflow-hidden">
                <AnimatePresence mode="wait">
                  {selectedImage ? (
-                   <motion.img 
+                   <motion.div
+                     key={selectedImage}
                      initial={{ opacity: 0, scale: 0.95 }}
                      animate={{ opacity: 1, scale: 1 }}
-                     exit={{ opacity: 0 }}
-                     key={selectedImage}
-                     src={selectedImage}
-                     className="max-h-full max-w-full object-contain rounded-lg shadow-2xl shadow-black/50 border border-white/5"
-                     data-testid="img-generated-preview"
-                   />
-                 ) : (
-                   <div className="text-center text-muted-foreground flex flex-col items-center gap-4">
-                     <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center">
-                       <Wand2 className="w-8 h-8 opacity-50" />
+                     exit={{ opacity: 0, scale: 0.95 }}
+                     className="relative max-h-full"
+                   >
+                     <img 
+                       src={selectedImage} 
+                       alt="Generated" 
+                       className="max-h-[70vh] max-w-full rounded-xl shadow-2xl object-contain"
+                       data-testid="img-selected-output"
+                     />
+                     <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
+                        <Button size="icon" variant="secondary" className="rounded-full h-8 w-8 shadow-lg" data-testid="button-download-selected">
+                          <Download className="w-4 h-4" />
+                        </Button>
                      </div>
+                   </motion.div>
+                 ) : (
+                   <div className="text-center text-muted-foreground">
+                     <Wand2 className="w-16 h-16 mx-auto mb-4 opacity-20" />
                      <p>Ready to create. Enter a prompt to begin.</p>
                    </div>
                  )}
                </AnimatePresence>
             </div>
 
-            <div className="h-48 border-t border-border bg-card/50 backdrop-blur-sm p-4 flex flex-col gap-2 shrink-0">
-               <div className="flex items-center justify-between mb-2">
-                 <div className="flex items-center gap-2">
-                   <Button size="icon" variant="ghost" className="h-8 w-8"><SkipBack className="w-4 h-4" /></Button>
-                   <Button size="icon" className="h-8 w-8 rounded-full bg-primary text-black hover:bg-primary/90"><Play className="w-4 h-4 fill-current" /></Button>
-                   <Button size="icon" variant="ghost" className="h-8 w-8"><SkipForward className="w-4 h-4" /></Button>
-                   <span className="text-xs font-mono text-muted-foreground ml-2">00:00:00 / 00:00:15</span>
-                 </div>
-                 <div className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground uppercase">Keyframes</span>
-                 </div>
-               </div>
-               
-               <div className="flex-1 bg-black/40 rounded-lg border border-white/5 relative overflow-hidden group">
-                  <div className="absolute inset-0 flex items-center px-2 gap-1 opacity-30">
-                     {Array(20).fill(0).map((_, i) => (
-                       <div key={i} className="h-12 flex-1 bg-white/10 rounded-sm" />
-                     ))}
-                  </div>
-                  
-                  <div className="absolute top-0 bottom-0 left-[20%] w-[1px] bg-primary z-10">
-                    <div className="absolute -top-1 -left-1.5 w-3 h-3 bg-primary rounded-full" />
-                  </div>
-               </div>
-            </div>
-
+            {generatedImages.length > 1 && (
+              <div className="border-t border-border bg-card/50 p-4">
+                <div className="flex gap-3 justify-center">
+                  {generatedImages.map((img, i) => (
+                    <button
+                      key={i}
+                      className={`w-16 h-16 rounded-lg overflow-hidden border-2 transition-all ${
+                        selectedImage === img ? 'border-primary ring-2 ring-primary/30' : 'border-white/10 opacity-70 hover:opacity-100'
+                      }`}
+                      onClick={() => setSelectedImage(img)}
+                      data-testid={`button-select-variation-${i}`}
+                    >
+                      <img src={img} className="w-full h-full object-cover" alt={`Variation ${i + 1}`} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
-          {generatedImages.length > 0 && (
-             <div className="w-20 border-l border-border bg-card/30 flex flex-col gap-4 py-4 items-center">
-                {generatedImages.map((img, i) => (
-                  <div 
-                    key={i} 
-                    className={`w-14 h-14 rounded-md overflow-hidden cursor-pointer border-2 transition-all ${selectedImage === img ? 'border-primary shadow-[0_0_10px_rgba(255,215,0,0.3)]' : 'border-transparent opacity-60 hover:opacity-100'}`}
-                    onClick={() => setSelectedImage(img)}
-                    data-testid={`button-select-generated-${i}`}
-                  >
-                    <img src={img} className="w-full h-full object-cover" />
+          <div className="w-72 border-l border-border bg-card/30 flex flex-col">
+            <div className="h-12 border-b border-border flex items-center px-4 gap-2">
+              <History className="w-4 h-4 text-muted-foreground" />
+              <span className="text-xs uppercase tracking-wider font-bold text-muted-foreground">Render History</span>
+            </div>
+            
+            <ScrollArea className="flex-1">
+              <div className="p-3 space-y-3">
+                {renders.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <Wand2 className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                    <p className="text-sm">No renders yet</p>
                   </div>
-                ))}
-             </div>
-          )}
+                ) : (
+                  renders.map((render) => (
+                    <button
+                      key={render.id}
+                      onClick={() => handleLoadRender(render)}
+                      className="w-full text-left bg-secondary/30 rounded-lg overflow-hidden border border-white/5 hover:border-primary/30 transition-all group"
+                      data-testid={`button-load-render-${render.id}`}
+                    >
+                      <div className="aspect-video relative overflow-hidden">
+                        {render.outputImages[0] ? (
+                          <img 
+                            src={render.outputImages[0]} 
+                            alt="" 
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                          />
+                        ) : (
+                          <div className="w-full h-full bg-muted/20 flex items-center justify-center">
+                            <Wand2 className="w-6 h-6 text-muted-foreground" />
+                          </div>
+                        )}
+                        {render.outputImages.length > 1 && (
+                          <div className="absolute top-1 right-1 bg-black/70 rounded px-1.5 py-0.5 text-[10px] text-white">
+                            +{render.outputImages.length - 1}
+                          </div>
+                        )}
+                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                          <RotateCcw className="w-5 h-5 text-white" />
+                        </div>
+                      </div>
+                      <div className="p-2">
+                        <p className="text-xs text-white line-clamp-2 mb-1">{render.prompt}</p>
+                        <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                          <Clock className="w-3 h-3" />
+                          {format(new Date(render.createdAt), "MMM d, h:mm a")}
+                          <span className="ml-auto bg-white/10 px-1.5 py-0.5 rounded">{render.aspectRatio}</span>
+                        </div>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            </ScrollArea>
+          </div>
 
         </div>
       </main>
@@ -602,7 +727,7 @@ export default function Studio() {
                 {selectedAssetIds.size} selected (max {10 - refImages.length} more)
               </span>
               <div className="flex gap-2">
-                <Button variant="outline" onClick={() => setShowAssetPicker(false)}>
+                <Button variant="outline" onClick={() => setShowAssetPicker(false)} data-testid="button-cancel-asset-picker">
                   Cancel
                 </Button>
                 <Button 
