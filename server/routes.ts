@@ -311,11 +311,18 @@ export async function registerRoutes(
       const images: { url: string; base64?: string; mimeType?: string }[] = [];
       const generateCount = Math.min(n, 4);
       
-      // Build enhanced prompt with aspect ratio instruction
+      // Build enhanced prompt with quality and aspect ratio instructions
+      // Note: Gemini 2.5 Flash Image doesn't support explicit resolution settings,
+      // so we use prompt engineering for quality improvement
+      const qualityInstruction = resolution === "4K" 
+        ? " Ultra high resolution, extremely detailed, 4K quality, sharp focus, professional photography." 
+        : resolution === "2K" 
+          ? " High resolution, detailed, sharp focus, professional quality." 
+          : "";
       const aspectInstruction = aspectRatio !== "1:1" 
         ? ` Generate this image in ${aspectRatio} aspect ratio.` 
         : "";
-      const enhancedPrompt = prompt + aspectInstruction;
+      const enhancedPrompt = prompt + qualityInstruction + aspectInstruction;
 
       for (let i = 0; i < generateCount; i++) {
         const contents: any[] = [];
