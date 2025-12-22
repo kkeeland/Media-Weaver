@@ -22,6 +22,7 @@ export const assets = pgTable("assets", {
   title: text("title").notNull(),
   type: text("type").notNull(),
   url: text("url").notNull(),
+  thumbnail: text("thumbnail"),
   tags: text("tags").array().notNull().default(sql`ARRAY[]::text[]`),
   category: text("category").notNull().default("company"),
   size: text("size"),

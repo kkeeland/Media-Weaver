@@ -8,6 +8,7 @@ import { textToSpeech, getVoices, testElevenLabsConnection } from "./services/el
 import { createBlotatoPost, getBlotatoNetworks, testBlotatoConnection } from "./services/blotato";
 import { generateVideo, checkVideoStatus, testVeoConnection } from "./services/veo";
 import { registerObjectStorageRoutes, ObjectStorageService } from "./replit_integrations/object_storage";
+import { generateThumbnail } from "./utils/thumbnail";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -27,6 +28,14 @@ export async function registerRoutes(
   app.post("/api/assets", async (req, res) => {
     try {
       const data = insertAssetSchema.parse(req.body);
+      
+      if (data.type === "image" && data.url.startsWith("data:image/") && !data.thumbnail) {
+        const thumbnail = await generateThumbnail(data.url);
+        if (thumbnail) {
+          data.thumbnail = thumbnail;
+        }
+      }
+      
       const asset = await storage.createAsset(data);
       res.status(201).json(asset);
     } catch (error) {

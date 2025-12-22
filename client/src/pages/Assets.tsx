@@ -275,8 +275,9 @@ export default function Assets() {
               filteredAssets.map((asset) => (
                 <div key={asset.id} className="group relative aspect-square rounded-xl overflow-hidden bg-card border border-white/10 hover:border-primary/50 transition-all" data-testid={`card-asset-${asset.id}`}>
                   <img 
-                    src={asset.url} 
+                    src={asset.thumbnail || asset.url} 
                     alt={asset.title}
+                    loading="lazy"
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                   />
                   
