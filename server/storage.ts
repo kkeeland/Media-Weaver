@@ -5,6 +5,7 @@ import {
   integrationConfigs,
   renders,
   feedback,
+  promptTemplates,
   type User, 
   type InsertUser,
   type Asset,
@@ -16,7 +17,9 @@ import {
   type Render,
   type InsertRender,
   type Feedback,
-  type InsertFeedback
+  type InsertFeedback,
+  type PromptTemplate,
+  type InsertPromptTemplate
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc } from "drizzle-orm";
@@ -57,6 +60,12 @@ export interface IStorage {
   createFeedback(fb: InsertFeedback): Promise<Feedback>;
   updateFeedback(id: number, fb: Partial<InsertFeedback>): Promise<Feedback>;
   deleteFeedback(id: number): Promise<void>;
+  
+  // Prompt Template methods
+  getPromptTemplates(): Promise<PromptTemplate[]>;
+  getPromptTemplate(id: number): Promise<PromptTemplate | undefined>;
+  createPromptTemplate(template: InsertPromptTemplate): Promise<PromptTemplate>;
+  deletePromptTemplate(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -202,6 +211,25 @@ export class DatabaseStorage implements IStorage {
   
   async deleteFeedback(id: number): Promise<void> {
     await db.delete(feedback).where(eq(feedback.id, id));
+  }
+  
+  // Prompt Template methods
+  async getPromptTemplates(): Promise<PromptTemplate[]> {
+    return await db.select().from(promptTemplates).orderBy(desc(promptTemplates.createdAt));
+  }
+  
+  async getPromptTemplate(id: number): Promise<PromptTemplate | undefined> {
+    const [template] = await db.select().from(promptTemplates).where(eq(promptTemplates.id, id));
+    return template || undefined;
+  }
+  
+  async createPromptTemplate(insertTemplate: InsertPromptTemplate): Promise<PromptTemplate> {
+    const [template] = await db.insert(promptTemplates).values(insertTemplate).returning();
+    return template;
+  }
+  
+  async deletePromptTemplate(id: number): Promise<void> {
+    await db.delete(promptTemplates).where(eq(promptTemplates.id, id));
   }
 }
 

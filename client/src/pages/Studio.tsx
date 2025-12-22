@@ -31,11 +31,13 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { generateImages, createAsset, createRender, getAssets, getRenders } from "@/lib/api";
+import { generateImages, createAsset, createRender, getAssets, getRenders, getPromptTemplates, createPromptTemplate, deletePromptTemplate } from "@/lib/api";
 import { useLocation, useSearch } from "wouter";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import type { Render } from "@shared/schema";
+import type { Render, PromptTemplate } from "@shared/schema";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Save, FileText } from "lucide-react";
 
 interface ReferenceImage {
   id: string;
@@ -89,6 +91,8 @@ export default function Studio() {
   const [assetSearch, setAssetSearch] = useState("");
   const [selectedAssetIds, setSelectedAssetIds] = useState<Set<number>>(new Set());
   const [assetCategory, setAssetCategory] = useState<"render" | "company" | "product">("render");
+  const [showSaveTemplateDialog, setShowSaveTemplateDialog] = useState(false);
+  const [templateName, setTemplateName] = useState("");
 
   const { data: assets = [] } = useQuery({
     queryKey: ["/api/assets"],
@@ -99,6 +103,11 @@ export default function Studio() {
   const { data: renders = [] } = useQuery({
     queryKey: ["/api/renders"],
     queryFn: getRenders,
+  });
+
+  const { data: templates = [], refetch: refetchTemplates } = useQuery({
+    queryKey: ["/api/prompt-templates"],
+    queryFn: getPromptTemplates,
   });
 
   const imageAssets = assets.filter(a => a.type === "image");
@@ -311,6 +320,67 @@ export default function Studio() {
     });
   };
 
+  const handleSaveTemplate = async () => {
+    if (!templateName.trim() || !prompt.trim()) {
+      toast({
+        title: "Missing information",
+        description: "Please enter a template name and prompt.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    try {
+      await createPromptTemplate({
+        name: templateName.trim(),
+        prompt: prompt.trim(),
+        aspectRatio,
+        resolution,
+        variations: variationCount
+      });
+      refetchTemplates();
+      setShowSaveTemplateDialog(false);
+      setTemplateName("");
+      toast({
+        title: "Template saved",
+        description: "Your prompt template has been saved for future use."
+      });
+    } catch (error) {
+      toast({
+        title: "Failed to save template",
+        description: "Please try again.",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleLoadTemplate = (template: PromptTemplate) => {
+    setPrompt(template.prompt);
+    if (template.aspectRatio) setAspectRatio(template.aspectRatio);
+    if (template.resolution) setResolution(template.resolution);
+    if (template.variations) setVariationCount(template.variations);
+    toast({
+      title: "Template loaded",
+      description: `Loaded "${template.name}" template.`
+    });
+  };
+
+  const handleDeleteTemplate = async (id: number) => {
+    try {
+      await deletePromptTemplate(id);
+      refetchTemplates();
+      toast({
+        title: "Template deleted",
+        description: "The template has been removed."
+      });
+    } catch (error) {
+      toast({
+        title: "Failed to delete template",
+        variant: "destructive"
+      });
+    }
+  };
+
   const handlePostToBlotato = () => {
     toast({
       title: "Posting to Blotato",
@@ -362,7 +432,40 @@ export default function Studio() {
                 
                 <TabsContent value="generate" className="space-y-6 mt-0">
                   <div className="space-y-3">
-                    <Label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Prompt</Label>
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Prompt</Label>
+                      <div className="flex items-center gap-2">
+                        {templates.length > 0 && (
+                          <Select onValueChange={(value) => {
+                            const template = templates.find(t => t.id.toString() === value);
+                            if (template) handleLoadTemplate(template);
+                          }}>
+                            <SelectTrigger className="h-7 w-[140px] text-xs bg-secondary/50 border-white/10" data-testid="select-template">
+                              <FileText className="w-3 h-3 mr-1" />
+                              <SelectValue placeholder="Load template" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {templates.map(t => (
+                                <SelectItem key={t.id} value={t.id.toString()}>
+                                  {t.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          onClick={() => setShowSaveTemplateDialog(true)}
+                          disabled={!prompt.trim()}
+                          data-testid="button-save-template"
+                        >
+                          <Save className="w-3 h-3 mr-1" />
+                          Save
+                        </Button>
+                      </div>
+                    </div>
                     <Textarea 
                       placeholder="Describe your Nano Banana masterpiece..." 
                       className="min-h-[120px] bg-secondary/50 border-white/10 resize-none focus:border-primary/50 transition-colors"
@@ -756,6 +859,44 @@ export default function Studio() {
                   Add {selectedAssetIds.size} Image{selectedAssetIds.size !== 1 ? 's' : ''}
                 </Button>
               </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showSaveTemplateDialog} onOpenChange={setShowSaveTemplateDialog}>
+        <DialogContent className="max-w-md bg-card border-white/10">
+          <DialogHeader>
+            <DialogTitle>Save Prompt Template</DialogTitle>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Template Name</Label>
+              <Input
+                placeholder="e.g., Product Hero Shot"
+                value={templateName}
+                onChange={(e) => setTemplateName(e.target.value)}
+                data-testid="input-template-name"
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label className="text-muted-foreground text-sm">Prompt Preview</Label>
+              <p className="text-sm bg-secondary/50 p-3 rounded-lg line-clamp-3">{prompt}</p>
+            </div>
+
+            <div className="text-xs text-muted-foreground">
+              Also saves: {aspectRatio} aspect ratio, {resolution} resolution, {variationCount} variation{variationCount > 1 ? 's' : ''}
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <Button variant="outline" onClick={() => setShowSaveTemplateDialog(false)} className="flex-1" data-testid="button-cancel-save-template">
+                Cancel
+              </Button>
+              <Button onClick={handleSaveTemplate} className="flex-1" disabled={!templateName.trim()} data-testid="button-confirm-save-template">
+                Save Template
+              </Button>
             </div>
           </div>
         </DialogContent>

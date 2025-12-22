@@ -1,4 +1,4 @@
-import type { Asset, InsertAsset, Project, InsertProject, IntegrationConfig, InsertIntegrationConfig, Render, InsertRender, Feedback, InsertFeedback } from "@shared/schema";
+import type { Asset, InsertAsset, Project, InsertProject, IntegrationConfig, InsertIntegrationConfig, Render, InsertRender, Feedback, InsertFeedback, PromptTemplate, InsertPromptTemplate } from "@shared/schema";
 
 const API_BASE = "/api";
 
@@ -218,4 +218,28 @@ export async function deleteFeedback(id: number): Promise<void> {
     method: "DELETE",
   });
   if (!res.ok) throw new Error("Failed to delete feedback");
+}
+
+// Prompt Templates API
+export async function getPromptTemplates(): Promise<PromptTemplate[]> {
+  const res = await fetch(`${API_BASE}/prompt-templates`);
+  if (!res.ok) throw new Error("Failed to fetch prompt templates");
+  return res.json();
+}
+
+export async function createPromptTemplate(template: InsertPromptTemplate): Promise<PromptTemplate> {
+  const res = await fetch(`${API_BASE}/prompt-templates`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(template),
+  });
+  if (!res.ok) throw new Error("Failed to create prompt template");
+  return res.json();
+}
+
+export async function deletePromptTemplate(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/prompt-templates/${id}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error("Failed to delete prompt template");
 }

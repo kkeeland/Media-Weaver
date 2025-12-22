@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertAssetSchema, insertProjectSchema, insertIntegrationConfigSchema, insertRenderSchema, insertFeedbackSchema } from "@shared/schema";
+import { insertAssetSchema, insertProjectSchema, insertIntegrationConfigSchema, insertRenderSchema, insertFeedbackSchema, insertPromptTemplateSchema } from "@shared/schema";
 import { ai, generateImage } from "./replit_integrations/image";
 import { Modality } from "@google/genai";
 import { textToSpeech, getVoices, testElevenLabsConnection } from "./services/elevenlabs";
@@ -206,6 +206,41 @@ export async function registerRoutes(
       res.status(204).send();
     } catch (error) {
       res.status(500).json({ error: "Failed to delete feedback" });
+    }
+  });
+
+  // Prompt Template routes
+  app.get("/api/prompt-templates", async (_req, res) => {
+    try {
+      const templates = await storage.getPromptTemplates();
+      res.json(templates);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch prompt templates" });
+    }
+  });
+
+  app.post("/api/prompt-templates", async (req, res) => {
+    try {
+      const data = insertPromptTemplateSchema.parse(req.body);
+      const template = await storage.createPromptTemplate(data);
+      res.status(201).json(template);
+    } catch (error: any) {
+      console.error("Error creating prompt template:", error);
+      if (error?.name === "ZodError") {
+        res.status(400).json({ error: "Invalid template data" });
+      } else {
+        res.status(500).json({ error: "Failed to create template" });
+      }
+    }
+  });
+
+  app.delete("/api/prompt-templates/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deletePromptTemplate(id);
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete template" });
     }
   });
 
