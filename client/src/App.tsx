@@ -7,12 +7,14 @@ import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/Dashboard";
 import Studio from "@/pages/Studio";
 import Integrations from "@/pages/Integrations";
+import Assets from "@/pages/Assets";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Dashboard} />
       <Route path="/studio" component={Studio} />
+      <Route path="/assets" component={Assets} />
       <Route path="/integrations" component={Integrations} />
       <Route component={NotFound} />
     </Switch>

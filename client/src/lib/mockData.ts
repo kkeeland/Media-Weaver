@@ -15,6 +15,36 @@ export const initialReferenceImages: ReferenceImage[] = [
   { id: "9872123", url: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop" },
 ];
 
+export const assetLibrary = [
+  {
+    id: "asset-001",
+    title: "Main Product Shot",
+    type: "image",
+    url: bananaImage,
+    date: "2023-10-15",
+    tags: ["product", "hero", "banana"],
+    size: "2.4 MB"
+  },
+  {
+    id: "asset-002",
+    title: "Neon City Background",
+    type: "image",
+    url: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop",
+    date: "2023-11-02",
+    tags: ["background", "neon", "city"],
+    size: "4.1 MB"
+  },
+  {
+    id: "asset-003",
+    title: "Tech Pattern Overlay",
+    type: "image",
+    url: "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?q=80&w=2670&auto=format&fit=crop",
+    date: "2023-11-05",
+    tags: ["texture", "overlay", "tech"],
+    size: "1.2 MB"
+  }
+];
+
 export const recentProjects = [
   {
     id: 1,
