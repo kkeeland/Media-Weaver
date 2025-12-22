@@ -140,7 +140,7 @@ export default function Gallery() {
     return feedbackList.find(fb => fb.imageIndex === imageIndex);
   };
 
-  const renderStars = (rating: number, onClick?: (r: number) => void) => {
+  const renderStars = (rating: number, onClick?: (r: number) => void, testIdPrefix?: string) => {
     return (
       <div className="flex gap-1">
         {[1, 2, 3, 4, 5].map((star) => (
@@ -150,6 +150,7 @@ export default function Gallery() {
             onClick={() => onClick?.(star)}
             className={`transition-colors ${onClick ? 'cursor-pointer hover:text-yellow-400' : 'cursor-default'}`}
             disabled={!onClick}
+            data-testid={testIdPrefix ? `${testIdPrefix}-star-${star}` : undefined}
           >
             <Star
               className={`w-5 h-5 ${star <= rating ? 'fill-yellow-400 text-yellow-400' : 'text-muted-foreground'}`}
@@ -359,7 +360,7 @@ export default function Gallery() {
                       
                       <div className="space-y-2">
                         <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Rating</label>
-                        {renderStars(feedbackRating, setFeedbackRating)}
+                        {renderStars(feedbackRating, setFeedbackRating, "button-feedback-rating")}
                       </div>
 
                       <div className="space-y-2">
@@ -376,7 +377,7 @@ export default function Gallery() {
                       </div>
 
                       <div className="flex gap-2 justify-end">
-                        <Button variant="outline" onClick={() => setFeedbackImageIndex(null)}>
+                        <Button variant="outline" onClick={() => setFeedbackImageIndex(null)} data-testid="button-cancel-feedback">
                           Cancel
                         </Button>
                         <Button 
