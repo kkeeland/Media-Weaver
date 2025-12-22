@@ -1,11 +1,20 @@
 import { Sidebar } from "@/components/layout/Sidebar";
-import { assets, recentProjects } from "@/lib/mockData";
+import { assets } from "@/lib/mockData";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Plus, ArrowUpRight, Zap, Image as ImageIcon, Video } from "lucide-react";
 import { Link } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { getProjects } from "@/lib/api";
 
 export default function Dashboard() {
+  const { data: projects = [] } = useQuery({
+    queryKey: ["projects"],
+    queryFn: getProjects,
+  });
+
+  const recentProjects = projects.slice(0, 5);
+
   return (
     <div className="min-h-screen bg-background text-foreground cyber-grid">
       <Sidebar />
@@ -42,23 +51,25 @@ export default function Dashboard() {
             
             <Card className="glass-panel border-white/5">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Active Campaigns</CardTitle>
+                <CardTitle className="text-sm font-medium text-muted-foreground">Total Projects</CardTitle>
                 <ArrowUpRight className="w-4 h-4 text-accent" />
               </CardHeader>
               <CardContent>
-                <div className="text-3xl font-bold text-white">4</div>
-                <p className="text-xs text-muted-foreground mt-1 text-accent">+1 from last week</p>
+                <div className="text-3xl font-bold text-white">{projects.length}</div>
+                <p className="text-xs text-muted-foreground mt-1 text-accent">All time</p>
               </CardContent>
             </Card>
 
             <Card className="glass-panel border-white/5">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Scheduled Posts</CardTitle>
+                <CardTitle className="text-sm font-medium text-muted-foreground">In Progress</CardTitle>
                 <ImageIcon className="w-4 h-4 text-blue-400" />
               </CardHeader>
               <CardContent>
-                <div className="text-3xl font-bold text-white">12</div>
-                <p className="text-xs text-muted-foreground mt-1">Next post in 2 hours</p>
+                <div className="text-3xl font-bold text-white">
+                  {projects.filter(p => p.status === 'draft' || p.status === 'processing').length}
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">Active workflows</p>
               </CardContent>
             </Card>
           </div>
@@ -91,7 +102,9 @@ export default function Dashboard() {
                       <span className="text-xs font-medium text-white/80 uppercase tracking-wider">{project.type}</span>
                     </div>
                     <h3 className="text-lg font-bold text-white">{project.title}</h3>
-                    <p className="text-xs text-white/50">{project.lastEdited}</p>
+                    <p className="text-xs text-white/50">
+                      {new Date(project.updatedAt).toLocaleDateString()}
+                    </p>
                   </div>
                 </div>
               ))}

@@ -1,38 +1,139 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { 
+  users, 
+  assets,
+  projects,
+  integrationConfigs,
+  type User, 
+  type InsertUser,
+  type Asset,
+  type InsertAsset,
+  type Project,
+  type InsertProject,
+  type IntegrationConfig,
+  type InsertIntegrationConfig
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, desc } from "drizzle-orm";
 
 export interface IStorage {
+  // User methods
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  
+  // Asset methods
+  getAssets(): Promise<Asset[]>;
+  getAsset(id: number): Promise<Asset | undefined>;
+  createAsset(asset: InsertAsset): Promise<Asset>;
+  deleteAsset(id: number): Promise<void>;
+  
+  // Project methods
+  getProjects(): Promise<Project[]>;
+  getProject(id: number): Promise<Project | undefined>;
+  createProject(project: InsertProject): Promise<Project>;
+  updateProject(id: number, project: Partial<InsertProject>): Promise<Project>;
+  deleteProject(id: number): Promise<void>;
+  
+  // Integration Config methods
+  getIntegrationConfigs(): Promise<IntegrationConfig[]>;
+  getIntegrationConfig(integrationId: string): Promise<IntegrationConfig | undefined>;
+  upsertIntegrationConfig(config: InsertIntegrationConfig): Promise<IntegrationConfig>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
-  }
-
+export class DatabaseStorage implements IStorage {
+  // User methods
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db
+      .insert(users)
+      .values(insertUser)
+      .returning();
     return user;
+  }
+  
+  // Asset methods
+  async getAssets(): Promise<Asset[]> {
+    return await db.select().from(assets).orderBy(desc(assets.createdAt));
+  }
+  
+  async getAsset(id: number): Promise<Asset | undefined> {
+    const [asset] = await db.select().from(assets).where(eq(assets.id, id));
+    return asset || undefined;
+  }
+  
+  async createAsset(insertAsset: InsertAsset): Promise<Asset> {
+    const [asset] = await db
+      .insert(assets)
+      .values(insertAsset)
+      .returning();
+    return asset;
+  }
+  
+  async deleteAsset(id: number): Promise<void> {
+    await db.delete(assets).where(eq(assets.id, id));
+  }
+  
+  // Project methods
+  async getProjects(): Promise<Project[]> {
+    return await db.select().from(projects).orderBy(desc(projects.updatedAt));
+  }
+  
+  async getProject(id: number): Promise<Project | undefined> {
+    const [project] = await db.select().from(projects).where(eq(projects.id, id));
+    return project || undefined;
+  }
+  
+  async createProject(insertProject: InsertProject): Promise<Project> {
+    const [project] = await db
+      .insert(projects)
+      .values(insertProject)
+      .returning();
+    return project;
+  }
+  
+  async updateProject(id: number, updateData: Partial<InsertProject>): Promise<Project> {
+    const [project] = await db
+      .update(projects)
+      .set({ ...updateData, updatedAt: new Date() })
+      .where(eq(projects.id, id))
+      .returning();
+    return project;
+  }
+  
+  async deleteProject(id: number): Promise<void> {
+    await db.delete(projects).where(eq(projects.id, id));
+  }
+  
+  // Integration Config methods
+  async getIntegrationConfigs(): Promise<IntegrationConfig[]> {
+    return await db.select().from(integrationConfigs);
+  }
+  
+  async getIntegrationConfig(integrationId: string): Promise<IntegrationConfig | undefined> {
+    const [config] = await db.select().from(integrationConfigs).where(eq(integrationConfigs.integrationId, integrationId));
+    return config || undefined;
+  }
+  
+  async upsertIntegrationConfig(config: InsertIntegrationConfig): Promise<IntegrationConfig> {
+    const [result] = await db
+      .insert(integrationConfigs)
+      .values(config)
+      .onConflictDoUpdate({
+        target: integrationConfigs.integrationId,
+        set: { ...config, updatedAt: new Date() },
+      })
+      .returning();
+    return result;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

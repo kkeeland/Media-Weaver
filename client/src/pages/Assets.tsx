@@ -1,5 +1,4 @@
 import { Sidebar } from "@/components/layout/Sidebar";
-import { assetLibrary } from "@/lib/mockData";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { 
@@ -25,12 +24,40 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { getAssets, deleteAsset } from "@/lib/api";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Assets() {
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  
+  const { data: assets = [], isLoading } = useQuery({
+    queryKey: ["assets"],
+    queryFn: getAssets,
+  });
 
-  const filteredAssets = assetLibrary.filter(asset => {
+  const deleteMutation = useMutation({
+    mutationFn: deleteAsset,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      toast({
+        title: "Asset deleted",
+        description: "The asset has been removed successfully.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete asset.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const filteredAssets = assets.filter(asset => {
     const matchesFilter = filter === "all" || asset.type === filter;
     const matchesSearch = asset.title.toLowerCase().includes(search.toLowerCase()) || 
                           asset.tags.some(tag => tag.toLowerCase().includes(search.toLowerCase()));
@@ -122,7 +149,7 @@ export default function Assets() {
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-white hover:bg-white/20">
                           <MoreHorizontal className="w-4 h-4" />
-                        </DropdownMenuTrigger>
+                        </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-48 bg-card border-white/10">
                         <DropdownMenuLabel>Asset Actions</DropdownMenuLabel>
@@ -134,7 +161,10 @@ export default function Assets() {
                           <Download className="w-4 h-4 mr-2" /> Download
                         </DropdownMenuItem>
                         <DropdownMenuSeparator className="bg-white/10" />
-                        <DropdownMenuItem className="text-red-500 focus:text-red-500">
+                        <DropdownMenuItem 
+                          className="text-red-500 focus:text-red-500"
+                          onClick={() => deleteMutation.mutate(asset.id)}
+                        >
                           <Trash2 className="w-4 h-4 mr-2" /> Delete
                         </DropdownMenuItem>
                       </DropdownMenuContent>
