@@ -3,6 +3,7 @@ import {
   assets,
   projects,
   integrationConfigs,
+  renders,
   type User, 
   type InsertUser,
   type Asset,
@@ -10,7 +11,9 @@ import {
   type Project,
   type InsertProject,
   type IntegrationConfig,
-  type InsertIntegrationConfig
+  type InsertIntegrationConfig,
+  type Render,
+  type InsertRender
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc } from "drizzle-orm";
@@ -38,6 +41,13 @@ export interface IStorage {
   getIntegrationConfigs(): Promise<IntegrationConfig[]>;
   getIntegrationConfig(integrationId: string): Promise<IntegrationConfig | undefined>;
   upsertIntegrationConfig(config: InsertIntegrationConfig): Promise<IntegrationConfig>;
+  
+  // Render methods
+  getRenders(): Promise<Render[]>;
+  getRender(id: number): Promise<Render | undefined>;
+  createRender(render: InsertRender): Promise<Render>;
+  updateRender(id: number, render: Partial<InsertRender>): Promise<Render>;
+  deleteRender(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -133,6 +143,37 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return result;
+  }
+  
+  // Render methods
+  async getRenders(): Promise<Render[]> {
+    return await db.select().from(renders).orderBy(desc(renders.createdAt));
+  }
+  
+  async getRender(id: number): Promise<Render | undefined> {
+    const [render] = await db.select().from(renders).where(eq(renders.id, id));
+    return render || undefined;
+  }
+  
+  async createRender(insertRender: InsertRender): Promise<Render> {
+    const [render] = await db
+      .insert(renders)
+      .values(insertRender)
+      .returning();
+    return render;
+  }
+  
+  async updateRender(id: number, updateData: Partial<InsertRender>): Promise<Render> {
+    const [render] = await db
+      .update(renders)
+      .set(updateData)
+      .where(eq(renders.id, id))
+      .returning();
+    return render;
+  }
+  
+  async deleteRender(id: number): Promise<void> {
+    await db.delete(renders).where(eq(renders.id, id));
   }
 }
 

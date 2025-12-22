@@ -1,4 +1,4 @@
-import type { Asset, InsertAsset, Project, InsertProject, IntegrationConfig, InsertIntegrationConfig } from "@shared/schema";
+import type { Asset, InsertAsset, Project, InsertProject, IntegrationConfig, InsertIntegrationConfig, Render, InsertRender } from "@shared/schema";
 
 const API_BASE = "/api";
 
@@ -146,4 +146,34 @@ export async function updateIntegrationConfig(integrationId: string, config: Omi
   });
   if (!res.ok) throw new Error("Failed to update integration config");
   return res.json();
+}
+
+// Renders API
+export async function getRenders(): Promise<Render[]> {
+  const res = await fetch(`${API_BASE}/renders`);
+  if (!res.ok) throw new Error("Failed to fetch renders");
+  return res.json();
+}
+
+export async function getRender(id: number): Promise<Render> {
+  const res = await fetch(`${API_BASE}/renders/${id}`);
+  if (!res.ok) throw new Error("Failed to fetch render");
+  return res.json();
+}
+
+export async function createRender(render: InsertRender): Promise<Render> {
+  const res = await fetch(`${API_BASE}/renders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(render),
+  });
+  if (!res.ok) throw new Error("Failed to create render");
+  return res.json();
+}
+
+export async function deleteRender(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/renders/${id}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error("Failed to delete render");
 }

@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertAssetSchema, insertProjectSchema, insertIntegrationConfigSchema } from "@shared/schema";
+import { insertAssetSchema, insertProjectSchema, insertIntegrationConfigSchema, insertRenderSchema } from "@shared/schema";
 import { ai, generateImage } from "./replit_integrations/image";
 import { Modality } from "@google/genai";
 import { textToSpeech, getVoices, testElevenLabsConnection } from "./services/elevenlabs";
@@ -119,6 +119,50 @@ export async function registerRoutes(
       res.json(config);
     } catch (error) {
       res.status(400).json({ error: "Invalid integration config" });
+    }
+  });
+
+  // Renders API
+  app.get("/api/renders", async (req, res) => {
+    try {
+      const renders = await storage.getRenders();
+      res.json(renders);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch renders" });
+    }
+  });
+
+  app.get("/api/renders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const render = await storage.getRender(id);
+      if (!render) {
+        return res.status(404).json({ error: "Render not found" });
+      }
+      res.json(render);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch render" });
+    }
+  });
+
+  app.post("/api/renders", async (req, res) => {
+    try {
+      const data = insertRenderSchema.parse(req.body);
+      const render = await storage.createRender(data);
+      res.status(201).json(render);
+    } catch (error) {
+      console.error("Error creating render:", error);
+      res.status(400).json({ error: "Invalid render data" });
+    }
+  });
+
+  app.delete("/api/renders/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteRender(id);
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete render" });
     }
   });
 

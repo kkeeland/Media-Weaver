@@ -101,3 +101,21 @@ export type Conversation = typeof conversations.$inferSelect;
 export type InsertConversation = z.infer<typeof insertConversationSchema>;
 export type Message = typeof messages.$inferSelect;
 export type InsertMessage = z.infer<typeof insertMessageSchema>;
+
+export const renders = pgTable("renders", {
+  id: serial("id").primaryKey(),
+  prompt: text("prompt").notNull(),
+  aspectRatio: text("aspect_ratio").notNull().default("1:1"),
+  model: text("model").notNull().default("Nano Pro v2"),
+  referenceImages: text("reference_images").array().notNull().default(sql`ARRAY[]::text[]`),
+  outputImages: text("output_images").array().notNull().default(sql`ARRAY[]::text[]`),
+  settings: jsonb("settings"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertRenderSchema = createInsertSchema(renders).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertRender = z.infer<typeof insertRenderSchema>;
+export type Render = typeof renders.$inferSelect;

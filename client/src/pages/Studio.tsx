@@ -22,7 +22,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { generateImages, createAsset } from "@/lib/api";
+import { generateImages, createAsset, createRender } from "@/lib/api";
+import { useLocation, useSearch } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 
 interface ReferenceImage {
@@ -35,11 +36,35 @@ export default function Studio() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const searchString = useSearch();
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImages, setGeneratedImages] = useState<string[]>([]);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [prompt, setPrompt] = useState("");
-  const [refImages, setRefImages] = useState<ReferenceImage[]>([]);
+  const [prompt, setPrompt] = useState(() => {
+    const params = new URLSearchParams(searchString);
+    return params.get("prompt") || "";
+  });
+  const [aspectRatio, setAspectRatio] = useState(() => {
+    const params = new URLSearchParams(searchString);
+    return params.get("aspectRatio") || "1:1";
+  });
+  const [refImages, setRefImages] = useState<ReferenceImage[]>(() => {
+    const params = new URLSearchParams(searchString);
+    const refs = params.get("refs");
+    if (refs) {
+      try {
+        const urls = JSON.parse(refs) as string[];
+        return urls.map((url, i) => ({
+          id: `ref-${i}`,
+          url,
+          name: `Reference ${i + 1}`
+        }));
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  });
   const [isUploading, setIsUploading] = useState(false);
 
   const handleDragStart = (e: React.DragEvent, id: string) => {
@@ -153,6 +178,21 @@ export default function Studio() {
           }
         }
         queryClient.invalidateQueries({ queryKey: ["/api/assets"] });
+
+        // Save render to history
+        try {
+          await createRender({
+            prompt,
+            aspectRatio,
+            model: "Nano Pro v2",
+            referenceImages: referenceBase64,
+            outputImages: imageUrls,
+            settings: null
+          });
+          queryClient.invalidateQueries({ queryKey: ["/api/renders"] });
+        } catch (err) {
+          console.error("Failed to save render to history:", err);
+        }
         
         toast({
           title: "Generation Complete",
@@ -298,10 +338,15 @@ export default function Studio() {
                     </div>
                     <div className="flex items-center justify-between">
                       <Label>Aspect Ratio</Label>
-                      <select className="bg-transparent border border-white/10 rounded text-sm p-1" data-testid="select-aspect-ratio">
-                        <option>1:1 Square</option>
-                        <option>16:9 Landscape</option>
-                        <option>9:16 Portrait</option>
+                      <select 
+                        className="bg-transparent border border-white/10 rounded text-sm p-1" 
+                        data-testid="select-aspect-ratio"
+                        value={aspectRatio}
+                        onChange={(e) => setAspectRatio(e.target.value)}
+                      >
+                        <option value="1:1">1:1 Square</option>
+                        <option value="16:9">16:9 Landscape</option>
+                        <option value="9:16">9:16 Portrait</option>
                       </select>
                     </div>
                   </div>
