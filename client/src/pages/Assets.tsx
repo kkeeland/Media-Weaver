@@ -1,6 +1,7 @@
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
   Search, 
   Upload, 
@@ -8,7 +9,10 @@ import {
   Download,
   Trash2,
   ExternalLink,
-  Loader2
+  Loader2,
+  Image,
+  Building2,
+  Package
 } from "lucide-react";
 import { useState, useRef } from "react";
 import {
@@ -25,6 +29,7 @@ import { useToast } from "@/hooks/use-toast";
 
 export default function Assets() {
   const [filter, setFilter] = useState("all");
+  const [category, setCategory] = useState<"render" | "company" | "product">("company");
   const [search, setSearch] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -81,6 +86,7 @@ export default function Assets() {
                 type,
                 url: dataUrl,
                 tags: [],
+                category,
                 size: `${Math.round(file.size / 1024)}KB`
               });
               
@@ -136,9 +142,11 @@ export default function Assets() {
 
   const filteredAssets = assets.filter(asset => {
     const matchesFilter = filter === "all" || asset.type === filter;
+    const assetCategory = asset.category || "company";
+    const matchesCategory = assetCategory === category;
     const matchesSearch = asset.title.toLowerCase().includes(search.toLowerCase()) || 
                           asset.tags.some(tag => tag.toLowerCase().includes(search.toLowerCase()));
-    return matchesFilter && matchesSearch;
+    return matchesFilter && matchesCategory && matchesSearch;
   });
 
   return (
@@ -178,6 +186,23 @@ export default function Assets() {
               </Button>
             </div>
           </div>
+
+          <Tabs value={category} onValueChange={(v) => setCategory(v as any)} className="mb-4">
+            <TabsList className="grid w-full max-w-md grid-cols-3">
+              <TabsTrigger value="render" className="flex items-center gap-2" data-testid="tab-category-renders">
+                <Image className="w-4 h-4" />
+                Renders
+              </TabsTrigger>
+              <TabsTrigger value="company" className="flex items-center gap-2" data-testid="tab-category-company">
+                <Building2 className="w-4 h-4" />
+                Company Assets
+              </TabsTrigger>
+              <TabsTrigger value="product" className="flex items-center gap-2" data-testid="tab-category-products">
+                <Package className="w-4 h-4" />
+                Products
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
           <div className="flex items-center gap-4 bg-card/30 p-2 rounded-lg border border-white/5 backdrop-blur-sm">
             <div className="relative flex-1 max-w-md">

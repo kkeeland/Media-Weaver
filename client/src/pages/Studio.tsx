@@ -102,7 +102,7 @@ export default function Studio() {
   });
 
   const imageAssets = assets.filter(a => a.type === "image");
-  const categoryAssets = imageAssets.filter(a => (a as any).category === assetCategory);
+  const categoryAssets = imageAssets.filter(a => (a.category || "company") === assetCategory);
   const filteredAssets = assetSearch 
     ? categoryAssets.filter(a => 
         a.title.toLowerCase().includes(assetSearch.toLowerCase()) ||
@@ -111,7 +111,7 @@ export default function Studio() {
     : categoryAssets;
 
   const handleAddFromAssets = () => {
-    const selected = imageAssets.filter(a => selectedAssetIds.has(a.id));
+    const selected = categoryAssets.filter(a => selectedAssetIds.has(a.id));
     const newRefs = selected.map(a => ({
       id: `asset-${a.id}`,
       url: a.url,
@@ -173,6 +173,7 @@ export default function Studio() {
               type: "image",
               url: dataUrl,
               tags: ["reference"],
+              category: "company",
               size: `${Math.round(file.size / 1024)}KB`
             });
             queryClient.invalidateQueries({ queryKey: ["/api/assets"] });
@@ -243,6 +244,7 @@ export default function Studio() {
               type: "image",
               url: img.url,
               tags: ["generated", "nano-banana"],
+              category: "render",
               size: null
             });
           } catch (err) {
