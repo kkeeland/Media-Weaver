@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertAssetSchema, insertProjectSchema, insertIntegrationConfigSchema } from "@shared/schema";
-import { generateImages, testOpenAIConnection } from "./services/openai";
+import { generateImagesWithGemini, testGeminiImageConnection } from "./services/gemini-image";
 import { textToSpeech, getVoices, testElevenLabsConnection } from "./services/elevenlabs";
 import { createBlotatoPost, getBlotatoNetworks, testBlotatoConnection } from "./services/blotato";
 import { generateVideo, checkVideoStatus, testVeoConnection } from "./services/veo";
@@ -127,10 +127,11 @@ export async function registerRoutes(
       let connected = false;
       
       switch (integrationId) {
+        case "gemini":
         case "openai":
-          const openaiKey = process.env.OPENAI_API_KEY;
-          if (openaiKey) {
-            connected = await testOpenAIConnection(openaiKey);
+          const geminiKey = process.env.GOOGLE_AI_API_KEY;
+          if (geminiKey) {
+            connected = await testGeminiImageConnection(geminiKey);
           }
           break;
         case "elevenlabs":
@@ -159,21 +160,25 @@ export async function registerRoutes(
     }
   });
 
-  // Image Generation API (OpenAI DALL-E)
+  // Image Generation API (Gemini Nano Banana)
   app.post("/api/generate/images", async (req, res) => {
     try {
-      const apiKey = process.env.OPENAI_API_KEY;
+      const apiKey = process.env.GOOGLE_AI_API_KEY;
       if (!apiKey) {
-        return res.status(400).json({ error: "OpenAI API key not configured" });
+        return res.status(400).json({ error: "Google AI API key not configured" });
       }
 
-      const { prompt, n = 1, size = "1024x1024", quality = "standard" } = req.body;
+      const { prompt, n = 1, referenceImages = [] } = req.body;
       
       if (!prompt) {
         return res.status(400).json({ error: "Prompt is required" });
       }
 
-      const result = await generateImages(apiKey, { prompt, n, size, quality });
+      const result = await generateImagesWithGemini(apiKey, { 
+        prompt, 
+        n: Math.min(n, 4),
+        referenceImages: referenceImages.slice(0, 10)
+      });
       
       if (result.error) {
         return res.status(500).json({ error: result.error });

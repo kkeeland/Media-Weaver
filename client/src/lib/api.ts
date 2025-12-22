@@ -8,11 +8,11 @@ export interface GeneratedImage {
   revisedPrompt?: string;
 }
 
-export async function generateImages(prompt: string, n: number = 1): Promise<{ images: GeneratedImage[]; error?: string }> {
+export async function generateImages(prompt: string, n: number = 1, referenceImages?: string[]): Promise<{ images: GeneratedImage[]; error?: string }> {
   const res = await fetch(`${API_BASE}/generate/images`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt, n }),
+    body: JSON.stringify({ prompt, n, referenceImages }),
   });
   return res.json();
 }
