@@ -88,6 +88,7 @@ export default function Studio() {
   const [showAssetPicker, setShowAssetPicker] = useState(false);
   const [assetSearch, setAssetSearch] = useState("");
   const [selectedAssetIds, setSelectedAssetIds] = useState<Set<number>>(new Set());
+  const [assetCategory, setAssetCategory] = useState<"render" | "company" | "product">("render");
 
   const { data: assets = [] } = useQuery({
     queryKey: ["/api/assets"],
@@ -101,12 +102,13 @@ export default function Studio() {
   });
 
   const imageAssets = assets.filter(a => a.type === "image");
+  const categoryAssets = imageAssets.filter(a => (a as any).category === assetCategory);
   const filteredAssets = assetSearch 
-    ? imageAssets.filter(a => 
+    ? categoryAssets.filter(a => 
         a.title.toLowerCase().includes(assetSearch.toLowerCase()) ||
         a.tags.some(t => t.toLowerCase().includes(assetSearch.toLowerCase()))
       )
-    : imageAssets;
+    : categoryAssets;
 
   const handleAddFromAssets = () => {
     const selected = imageAssets.filter(a => selectedAssetIds.has(a.id));
@@ -676,6 +678,20 @@ export default function Studio() {
           </DialogHeader>
           
           <div className="space-y-4">
+            <Tabs value={assetCategory} onValueChange={(v) => setAssetCategory(v as any)}>
+              <TabsList className="grid w-full grid-cols-3">
+                <TabsTrigger value="render" data-testid="tab-renders">
+                  Renders
+                </TabsTrigger>
+                <TabsTrigger value="company" data-testid="tab-company">
+                  Company Assets
+                </TabsTrigger>
+                <TabsTrigger value="product" data-testid="tab-products">
+                  Products
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
@@ -691,7 +707,7 @@ export default function Studio() {
               {filteredAssets.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
                   <Database className="w-12 h-12 mx-auto mb-2 opacity-50" />
-                  <p>No images in your Asset Database</p>
+                  <p>No {assetCategory === "render" ? "renders" : assetCategory === "company" ? "company assets" : "products"} found</p>
                   <p className="text-sm">Upload images to the Asset Database first</p>
                 </div>
               ) : (

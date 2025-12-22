@@ -498,7 +498,7 @@ export async function registerRoutes(
   // Finalize upload - create asset after file is uploaded
   app.post("/api/uploads/finalize", async (req, res) => {
     try {
-      const { objectPath, name, contentType, tags = [], size } = req.body;
+      const { objectPath, name, contentType, tags = [], size, category = "company" } = req.body;
 
       if (!objectPath || !name) {
         return res.status(400).json({ error: "Missing required fields" });
@@ -518,6 +518,7 @@ export async function registerRoutes(
         type,
         url: objectPath,
         tags,
+        category,
         size: size ? String(size) : null,
       });
 
