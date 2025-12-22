@@ -1,51 +1,114 @@
 import { Sidebar } from "@/components/layout/Sidebar";
-import { assets, initialReferenceImages, ReferenceImage } from "@/lib/mockData";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { useState, useRef } from "react";
 import { 
   Wand2, 
-  Image as ImageIcon, 
-  Video, 
-  Mic, 
   Play, 
   SkipBack, 
   SkipForward, 
   Download, 
   Share2,
-  MoreVertical,
   Loader2,
   Trash2,
   Plus,
-  Info
+  Info,
+  Upload
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { generateImages, createAsset } from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
+
+interface ReferenceImage {
+  id: string;
+  url: string;
+  name: string;
+}
 
 export default function Studio() {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImages, setGeneratedImages] = useState<string[]>([]);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
-  const [refImages, setRefImages] = useState<ReferenceImage[]>(initialReferenceImages);
-  
-  // Video Timeline State
-  const [startFrame, setStartFrame] = useState(0);
-  const [endFrame, setEndFrame] = useState(100);
+  const [refImages, setRefImages] = useState<ReferenceImage[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
 
   const handleDragStart = (e: React.DragEvent, id: string) => {
     e.dataTransfer.setData("text/plain", `[[reference ${id}]]`);
   };
 
-  const handleGenerate = () => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    setIsUploading(true);
+    
+    for (const file of Array.from(files)) {
+      if (refImages.length >= 10) {
+        toast({
+          title: "Maximum reached",
+          description: "You can only add up to 10 reference images.",
+          variant: "destructive"
+        });
+        break;
+      }
+
+      try {
+        const reader = new FileReader();
+        reader.onload = async (event) => {
+          const dataUrl = event.target?.result as string;
+          const newId = `ref-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+          
+          setRefImages(prev => [...prev, {
+            id: newId,
+            url: dataUrl,
+            name: file.name
+          }]);
+
+          // Save to asset database
+          try {
+            await createAsset({
+              title: file.name.replace(/\.[^/.]+$/, ""),
+              type: "image",
+              url: dataUrl,
+              tags: ["reference"],
+              size: `${Math.round(file.size / 1024)}KB`
+            });
+            queryClient.invalidateQueries({ queryKey: ["/api/assets"] });
+          } catch (err) {
+            console.error("Failed to save to asset database:", err);
+          }
+        };
+        reader.readAsDataURL(file);
+      } catch (err) {
+        toast({
+          title: "Upload failed",
+          description: `Failed to upload ${file.name}`,
+          variant: "destructive"
+        });
+      }
+    }
+
+    setIsUploading(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
+  const handleRemoveRef = (id: string) => {
+    setRefImages(prev => prev.filter(img => img.id !== id));
+  };
+
+  const handleGenerate = async () => {
     if (!prompt) {
       toast({
         title: "Prompt missing",
@@ -57,20 +120,54 @@ export default function Studio() {
 
     setIsGenerating(true);
     
-    // Simulate API call
-    setTimeout(() => {
-      setIsGenerating(false);
-      // Mock result - duplicate the asset for demo purposes with slight variations if we had them
-      // In a real app, this would be the Nano API response
-      const newImages = Array(4).fill(assets.banana); 
-      setGeneratedImages(newImages);
-      setSelectedImage(newImages[0]);
+    try {
+      const referenceBase64 = refImages.map(img => img.url);
+      const result = await generateImages(prompt, 1, referenceBase64);
       
+      if (result.error) {
+        toast({
+          title: "Generation failed",
+          description: result.error,
+          variant: "destructive"
+        });
+        return;
+      }
+
+      if (result.images && result.images.length > 0) {
+        const imageUrls = result.images.map(img => img.url);
+        setGeneratedImages(imageUrls);
+        setSelectedImage(imageUrls[0]);
+
+        // Save generated images to asset database
+        for (const img of result.images) {
+          try {
+            await createAsset({
+              title: `Generated - ${new Date().toLocaleString()}`,
+              type: "image",
+              url: img.url,
+              tags: ["generated", "nano-banana"],
+              size: null
+            });
+          } catch (err) {
+            console.error("Failed to save generated image:", err);
+          }
+        }
+        queryClient.invalidateQueries({ queryKey: ["/api/assets"] });
+        
+        toast({
+          title: "Generation Complete",
+          description: `Nano Banana AI created ${result.images.length} image(s).`,
+        });
+      }
+    } catch (error) {
       toast({
-        title: "Generation Complete",
-        description: "Nano Banana AI has created 4 variations.",
+        title: "Generation failed",
+        description: "An error occurred during generation.",
+        variant: "destructive"
       });
-    }, 3000);
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   const handlePostToBlotato = () => {
@@ -92,7 +189,6 @@ export default function Studio() {
       <Sidebar />
       
       <main className="flex-1 ml-64 flex flex-col h-screen">
-        {/* Top Bar */}
         <header className="h-16 border-b border-border bg-background/50 backdrop-blur-md flex items-center justify-between px-6 shrink-0 z-10">
           <div className="flex items-center gap-4">
             <h1 className="font-heading font-bold text-lg">Untitled Project</h1>
@@ -109,10 +205,8 @@ export default function Studio() {
           </div>
         </header>
 
-        {/* Main Workspace */}
         <div className="flex-1 flex overflow-hidden">
           
-          {/* Left: Tools & Settings */}
           <div className="w-80 border-r border-border bg-card/30 flex flex-col overflow-y-auto">
             <Tabs defaultValue="generate" className="w-full">
               <TabsList className="w-full grid grid-cols-3 rounded-none bg-transparent border-b border-border p-0 h-12">
@@ -131,6 +225,7 @@ export default function Studio() {
                       className="min-h-[120px] bg-secondary/50 border-white/10 resize-none focus:border-primary/50 transition-colors"
                       value={prompt}
                       onChange={(e) => setPrompt(e.target.value)}
+                      data-testid="textarea-prompt"
                     />
                   </div>
 
@@ -145,31 +240,54 @@ export default function Studio() {
                            <p>Drag images into prompt to use as reference.</p>
                          </TooltipContent>
                        </Tooltip>
-                       <Button variant="ghost" size="icon" className="h-6 w-6 rounded-full hover:bg-white/10">
-                         <Plus className="w-4 h-4" />
-                       </Button>
                     </div>
                     
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleFileSelect}
+                      className="hidden"
+                      data-testid="input-file-reference"
+                    />
+                    
                     <div className="grid grid-cols-4 gap-2">
-                      {refImages.map((img, i) => (
+                      {refImages.map((img) => (
                         <div 
-                          key={i} 
+                          key={img.id} 
                           className="aspect-square rounded-md overflow-hidden relative group border border-white/10 cursor-grab active:cursor-grabbing"
                           draggable
                           onDragStart={(e) => handleDragStart(e, img.id)}
+                          data-testid={`ref-image-${img.id}`}
                         >
-                          <img src={img.url} className="w-full h-full object-cover" />
+                          <img src={img.url} className="w-full h-full object-cover" alt={img.name} />
                           <div className="absolute top-1 left-1 px-1 py-0.5 bg-black/70 rounded text-[8px] text-white/70 font-mono opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                            ID: {img.id}
+                            ID: {img.id.slice(0, 6)}
                           </div>
-                          <button className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                          <button 
+                            className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white"
+                            onClick={() => handleRemoveRef(img.id)}
+                            data-testid={`button-remove-ref-${img.id}`}
+                          >
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       ))}
-                      <button className="aspect-square rounded-md border border-dashed border-white/20 flex items-center justify-center hover:bg-white/5 transition-colors">
-                        <Plus className="w-5 h-5 text-muted-foreground" />
-                      </button>
+                      {refImages.length < 10 && (
+                        <button 
+                          className="aspect-square rounded-md border border-dashed border-white/20 flex items-center justify-center hover:bg-white/5 transition-colors"
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={isUploading}
+                          data-testid="button-add-reference"
+                        >
+                          {isUploading ? (
+                            <Loader2 className="w-5 h-5 text-muted-foreground animate-spin" />
+                          ) : (
+                            <Plus className="w-5 h-5 text-muted-foreground" />
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -180,7 +298,7 @@ export default function Studio() {
                     </div>
                     <div className="flex items-center justify-between">
                       <Label>Aspect Ratio</Label>
-                      <select className="bg-transparent border border-white/10 rounded text-sm p-1">
+                      <select className="bg-transparent border border-white/10 rounded text-sm p-1" data-testid="select-aspect-ratio">
                         <option>1:1 Square</option>
                         <option>16:9 Landscape</option>
                         <option>9:16 Portrait</option>
@@ -193,6 +311,7 @@ export default function Studio() {
                     size="lg"
                     onClick={handleGenerate}
                     disabled={isGenerating}
+                    data-testid="button-generate"
                   >
                     {isGenerating ? (
                       <>
@@ -250,10 +369,8 @@ export default function Studio() {
             </Tabs>
           </div>
 
-          {/* Center: Canvas */}
           <div className="flex-1 bg-[#0a0a0a] relative flex flex-col">
             
-            {/* Viewport */}
             <div className="flex-1 flex items-center justify-center p-8 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-gray-900/50 to-transparent">
                <AnimatePresence mode="wait">
                  {selectedImage ? (
@@ -264,6 +381,7 @@ export default function Studio() {
                      key={selectedImage}
                      src={selectedImage}
                      className="max-h-full max-w-full object-contain rounded-lg shadow-2xl shadow-black/50 border border-white/5"
+                     data-testid="img-generated-preview"
                    />
                  ) : (
                    <div className="text-center text-muted-foreground flex flex-col items-center gap-4">
@@ -276,7 +394,6 @@ export default function Studio() {
                </AnimatePresence>
             </div>
 
-            {/* Bottom Timeline (Video Mode) */}
             <div className="h-48 border-t border-border bg-card/50 backdrop-blur-sm p-4 flex flex-col gap-2 shrink-0">
                <div className="flex items-center justify-between mb-2">
                  <div className="flex items-center gap-2">
@@ -290,16 +407,13 @@ export default function Studio() {
                  </div>
                </div>
                
-               {/* Timeline Track */}
                <div className="flex-1 bg-black/40 rounded-lg border border-white/5 relative overflow-hidden group">
-                  {/* Mock waveform/frames */}
                   <div className="absolute inset-0 flex items-center px-2 gap-1 opacity-30">
                      {Array(20).fill(0).map((_, i) => (
                        <div key={i} className="h-12 flex-1 bg-white/10 rounded-sm" />
                      ))}
                   </div>
                   
-                  {/* Playhead */}
                   <div className="absolute top-0 bottom-0 left-[20%] w-[1px] bg-primary z-10">
                     <div className="absolute -top-1 -left-1.5 w-3 h-3 bg-primary rounded-full" />
                   </div>
@@ -308,7 +422,6 @@ export default function Studio() {
 
           </div>
 
-          {/* Right: Gallery/Selection (Collapsible maybe? For now fixed) */}
           {generatedImages.length > 0 && (
              <div className="w-20 border-l border-border bg-card/30 flex flex-col gap-4 py-4 items-center">
                 {generatedImages.map((img, i) => (
@@ -316,6 +429,7 @@ export default function Studio() {
                     key={i} 
                     className={`w-14 h-14 rounded-md overflow-hidden cursor-pointer border-2 transition-all ${selectedImage === img ? 'border-primary shadow-[0_0_10px_rgba(255,215,0,0.3)]' : 'border-transparent opacity-60 hover:opacity-100'}`}
                     onClick={() => setSelectedImage(img)}
+                    data-testid={`button-select-generated-${i}`}
                   >
                     <img src={img} className="w-full h-full object-cover" />
                   </div>

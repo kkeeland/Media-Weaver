@@ -4,18 +4,13 @@ import { Input } from "@/components/ui/input";
 import { 
   Search, 
   Upload, 
-  Filter, 
   MoreHorizontal, 
-  Image as ImageIcon, 
-  Video, 
-  FileAudio,
   Download,
   Trash2,
-  ExternalLink
+  ExternalLink,
+  Loader2
 } from "lucide-react";
-import { useState } from "react";
-import { Link } from "wouter";
-import { cn } from "@/lib/utils";
+import { useState, useRef } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,24 +20,26 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getAssets, deleteAsset } from "@/lib/api";
+import { getAssets, deleteAsset, createAsset } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Assets() {
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
   const { data: assets = [], isLoading } = useQuery({
-    queryKey: ["assets"],
+    queryKey: ["/api/assets"],
     queryFn: getAssets,
   });
 
   const deleteMutation = useMutation({
     mutationFn: deleteAsset,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/assets"] });
       toast({
         title: "Asset deleted",
         description: "The asset has been removed successfully.",
@@ -56,6 +53,86 @@ export default function Assets() {
       });
     },
   });
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    setIsUploading(true);
+    let successCount = 0;
+
+    for (const file of Array.from(files)) {
+      try {
+        const reader = new FileReader();
+        await new Promise<void>((resolve, reject) => {
+          reader.onload = async (event) => {
+            try {
+              const dataUrl = event.target?.result as string;
+              
+              let type = "image";
+              if (file.type.startsWith("video/")) {
+                type = "video";
+              } else if (file.type.startsWith("audio/")) {
+                type = "audio";
+              }
+
+              await createAsset({
+                title: file.name.replace(/\.[^/.]+$/, ""),
+                type,
+                url: dataUrl,
+                tags: [],
+                size: `${Math.round(file.size / 1024)}KB`
+              });
+              
+              successCount++;
+              resolve();
+            } catch (err) {
+              reject(err);
+            }
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      } catch (err) {
+        toast({
+          title: "Upload failed",
+          description: `Failed to upload ${file.name}`,
+          variant: "destructive"
+        });
+      }
+    }
+
+    setIsUploading(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+
+    if (successCount > 0) {
+      queryClient.invalidateQueries({ queryKey: ["/api/assets"] });
+      toast({
+        title: "Upload complete",
+        description: `Successfully uploaded ${successCount} file(s).`,
+      });
+    }
+  };
+
+  const handleDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    const files = e.dataTransfer.files;
+    if (!files || files.length === 0) return;
+
+    const input = fileInputRef.current;
+    if (input) {
+      const dataTransfer = new DataTransfer();
+      Array.from(files).forEach(file => dataTransfer.items.add(file));
+      input.files = dataTransfer.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+  };
 
   const filteredAssets = assets.filter(asset => {
     const matchesFilter = filter === "all" || asset.type === filter;
@@ -71,20 +148,37 @@ export default function Assets() {
       <main className="pl-64">
         <div className="p-8 max-w-7xl mx-auto space-y-8">
           
-          {/* Header */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <h1 className="text-3xl font-heading font-bold text-white mb-2">Asset Database</h1>
+              <h1 className="text-3xl font-heading font-bold text-white mb-2" data-testid="text-assets-title">Asset Database</h1>
               <p className="text-muted-foreground">Manage your creative building blocks.</p>
             </div>
             <div className="flex items-center gap-3">
-              <Button className="bg-primary text-primary-foreground hover:bg-primary/90">
-                <Upload className="w-4 h-4 mr-2" /> Upload Assets
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*,video/*,audio/*"
+                multiple
+                onChange={handleFileUpload}
+                className="hidden"
+                data-testid="input-file-upload"
+              />
+              <Button 
+                className="bg-primary text-primary-foreground hover:bg-primary/90"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploading}
+                data-testid="button-upload-assets"
+              >
+                {isUploading ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <Upload className="w-4 h-4 mr-2" />
+                )}
+                Upload Assets
               </Button>
             </div>
           </div>
 
-          {/* Toolbar */}
           <div className="flex items-center gap-4 bg-card/30 p-2 rounded-lg border border-white/5 backdrop-blur-sm">
             <div className="relative flex-1 max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -93,6 +187,7 @@ export default function Assets() {
                 className="pl-9 bg-black/20 border-white/10 focus:bg-black/40 transition-colors"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                data-testid="input-search-assets"
               />
             </div>
             <div className="h-6 w-px bg-white/10" />
@@ -102,6 +197,7 @@ export default function Assets() {
                 size="sm" 
                 onClick={() => setFilter("all")}
                 className="text-xs"
+                data-testid="button-filter-all"
               >
                 All
               </Button>
@@ -110,6 +206,7 @@ export default function Assets() {
                 size="sm" 
                 onClick={() => setFilter("image")}
                 className="text-xs"
+                data-testid="button-filter-images"
               >
                 Images
               </Button>
@@ -118,69 +215,94 @@ export default function Assets() {
                 size="sm" 
                 onClick={() => setFilter("video")}
                 className="text-xs"
+                data-testid="button-filter-videos"
               >
                 Videos
               </Button>
             </div>
           </div>
 
-          {/* Asset Grid */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
-            {/* Upload Placeholder */}
-            <div className="aspect-square rounded-xl border border-dashed border-white/20 flex flex-col items-center justify-center gap-3 hover:bg-white/5 transition-colors cursor-pointer group bg-card/10">
+            <div 
+              className="aspect-square rounded-xl border border-dashed border-white/20 flex flex-col items-center justify-center gap-3 hover:bg-white/5 transition-colors cursor-pointer group bg-card/10"
+              onClick={() => fileInputRef.current?.click()}
+              onDrop={handleDrop}
+              onDragOver={handleDragOver}
+              data-testid="dropzone-upload"
+            >
               <div className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Upload className="w-6 h-6 text-muted-foreground group-hover:text-white" />
+                {isUploading ? (
+                  <Loader2 className="w-6 h-6 text-muted-foreground animate-spin" />
+                ) : (
+                  <Upload className="w-6 h-6 text-muted-foreground group-hover:text-white" />
+                )}
               </div>
-              <span className="font-medium text-muted-foreground group-hover:text-white text-sm">Drop files to upload</span>
+              <span className="font-medium text-muted-foreground group-hover:text-white text-sm">
+                {isUploading ? "Uploading..." : "Drop files to upload"}
+              </span>
             </div>
 
-            {filteredAssets.map((asset) => (
-              <div key={asset.id} className="group relative aspect-square rounded-xl overflow-hidden bg-card border border-white/10 hover:border-primary/50 transition-all">
-                <img 
-                  src={asset.url} 
-                  alt={asset.title}
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                />
-                
-                {/* Overlay */}
-                <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3">
-                  <div className="flex justify-end">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-white hover:bg-white/20">
-                          <MoreHorizontal className="w-4 h-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-48 bg-card border-white/10">
-                        <DropdownMenuLabel>Asset Actions</DropdownMenuLabel>
-                        <DropdownMenuSeparator className="bg-white/10" />
-                        <DropdownMenuItem>
-                          <ExternalLink className="w-4 h-4 mr-2" /> Open Details
-                        </DropdownMenuItem>
-                        <DropdownMenuItem>
-                          <Download className="w-4 h-4 mr-2" /> Download
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator className="bg-white/10" />
-                        <DropdownMenuItem 
-                          className="text-red-500 focus:text-red-500"
-                          onClick={() => deleteMutation.mutate(asset.id)}
-                        >
-                          <Trash2 className="w-4 h-4 mr-2" /> Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
+            {isLoading ? (
+              Array(4).fill(0).map((_, i) => (
+                <div key={i} className="aspect-square rounded-xl bg-muted/20 animate-pulse" />
+              ))
+            ) : (
+              filteredAssets.map((asset) => (
+                <div key={asset.id} className="group relative aspect-square rounded-xl overflow-hidden bg-card border border-white/10 hover:border-primary/50 transition-all" data-testid={`card-asset-${asset.id}`}>
+                  <img 
+                    src={asset.url} 
+                    alt={asset.title}
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
                   
-                  <div>
-                    <h3 className="text-sm font-bold text-white truncate">{asset.title}</h3>
-                    <div className="flex items-center justify-between mt-1">
-                      <span className="text-[10px] text-white/70 uppercase tracking-wider bg-white/10 px-1.5 py-0.5 rounded">{asset.type}</span>
-                      <span className="text-[10px] text-white/50">{asset.size}</span>
+                  <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3">
+                    <div className="flex justify-end">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 text-white hover:bg-white/20" data-testid={`button-asset-menu-${asset.id}`}>
+                            <MoreHorizontal className="w-4 h-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48 bg-card border-white/10">
+                          <DropdownMenuLabel>Asset Actions</DropdownMenuLabel>
+                          <DropdownMenuSeparator className="bg-white/10" />
+                          <DropdownMenuItem data-testid={`menu-open-${asset.id}`}>
+                            <ExternalLink className="w-4 h-4 mr-2" /> Open Details
+                          </DropdownMenuItem>
+                          <DropdownMenuItem 
+                            onClick={() => {
+                              const link = document.createElement("a");
+                              link.href = asset.url;
+                              link.download = asset.title;
+                              link.click();
+                            }}
+                            data-testid={`menu-download-${asset.id}`}
+                          >
+                            <Download className="w-4 h-4 mr-2" /> Download
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator className="bg-white/10" />
+                          <DropdownMenuItem 
+                            className="text-red-500 focus:text-red-500"
+                            onClick={() => deleteMutation.mutate(asset.id)}
+                            data-testid={`menu-delete-${asset.id}`}
+                          >
+                            <Trash2 className="w-4 h-4 mr-2" /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                    
+                    <div>
+                      <h3 className="text-sm font-bold text-white truncate">{asset.title}</h3>
+                      <div className="flex items-center justify-between mt-1">
+                        <span className="text-[10px] text-white/70 uppercase tracking-wider bg-white/10 px-1.5 py-0.5 rounded">{asset.type}</span>
+                        <span className="text-[10px] text-white/50">{asset.size}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
 
         </div>

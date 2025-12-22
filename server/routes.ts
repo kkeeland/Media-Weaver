@@ -7,6 +7,7 @@ import { Modality } from "@google/genai";
 import { textToSpeech, getVoices, testElevenLabsConnection } from "./services/elevenlabs";
 import { createBlotatoPost, getBlotatoNetworks, testBlotatoConnection } from "./services/blotato";
 import { generateVideo, checkVideoStatus, testVeoConnection } from "./services/veo";
+import { registerObjectStorageRoutes, ObjectStorageService } from "./replit_integrations/object_storage";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -370,6 +371,67 @@ export async function registerRoutes(
       res.json({ postId: result.postId });
     } catch (error) {
       res.status(500).json({ error: "Failed to create post" });
+    }
+  });
+
+  // Register object storage routes for file uploads
+  registerObjectStorageRoutes(app);
+
+  // Extended upload endpoint that also creates an asset
+  const objectStorageService = new ObjectStorageService();
+  
+  app.post("/api/uploads/with-asset", async (req, res) => {
+    try {
+      const { name, size, contentType, tags = [], source = "upload" } = req.body;
+
+      if (!name) {
+        return res.status(400).json({ error: "Missing required field: name" });
+      }
+
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
+
+      res.json({
+        uploadURL,
+        objectPath,
+        metadata: { name, size, contentType, tags, source },
+      });
+    } catch (error) {
+      console.error("Error generating upload URL:", error);
+      res.status(500).json({ error: "Failed to generate upload URL" });
+    }
+  });
+
+  // Finalize upload - create asset after file is uploaded
+  app.post("/api/uploads/finalize", async (req, res) => {
+    try {
+      const { objectPath, name, contentType, tags = [], size } = req.body;
+
+      if (!objectPath || !name) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      // Determine type from content type
+      let type = "image";
+      if (contentType?.startsWith("video/")) {
+        type = "video";
+      } else if (contentType?.startsWith("audio/")) {
+        type = "audio";
+      }
+
+      // Create asset in database
+      const asset = await storage.createAsset({
+        title: name.replace(/\.[^/.]+$/, ""), // Remove extension for title
+        type,
+        url: objectPath,
+        tags,
+        size: size ? String(size) : null,
+      });
+
+      res.status(201).json(asset);
+    } catch (error) {
+      console.error("Error finalizing upload:", error);
+      res.status(500).json({ error: "Failed to create asset" });
     }
   });
 
