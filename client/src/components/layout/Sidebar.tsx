@@ -7,7 +7,8 @@ import {
   Zap, 
   LogOut,
   Layers,
-  Database
+  Database,
+  Images
 } from "lucide-react";
 import logo from "@assets/generated_images/adaptaphoria_abstract_logo_icon.png";
 
@@ -17,6 +18,7 @@ export function Sidebar() {
   const links = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
     { href: "/studio", label: "Studio", icon: Palette },
+    { href: "/gallery", label: "Gallery", icon: Images },
     { href: "/assets", label: "Asset Database", icon: Database },
     { href: "/integrations", label: "Integrations", icon: Zap },
     { href: "/settings", label: "Settings", icon: Settings },
