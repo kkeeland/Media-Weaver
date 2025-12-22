@@ -5,6 +5,16 @@ export const assets = {
   banana: bananaImage,
 };
 
+export interface ReferenceImage {
+  id: string;
+  url: string;
+}
+
+export const initialReferenceImages: ReferenceImage[] = [
+  { id: "1341343", url: bananaImage },
+  { id: "9872123", url: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop" },
+];
+
 export const recentProjects = [
   {
     id: 1,

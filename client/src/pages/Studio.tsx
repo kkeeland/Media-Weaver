@@ -1,5 +1,5 @@
 import { Sidebar } from "@/components/layout/Sidebar";
-import { assets } from "@/lib/mockData";
+import { assets, initialReferenceImages, ReferenceImage } from "@/lib/mockData";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -22,10 +22,12 @@ import {
   MoreVertical,
   Loader2,
   Trash2,
-  Plus
+  Plus,
+  Info
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export default function Studio() {
   const { toast } = useToast();
@@ -33,11 +35,15 @@ export default function Studio() {
   const [generatedImages, setGeneratedImages] = useState<string[]>([]);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
-  const [refImages, setRefImages] = useState<string[]>([assets.banana]); // Start with one ref image
+  const [refImages, setRefImages] = useState<ReferenceImage[]>(initialReferenceImages);
   
   // Video Timeline State
   const [startFrame, setStartFrame] = useState(0);
   const [endFrame, setEndFrame] = useState(100);
+
+  const handleDragStart = (e: React.DragEvent, id: string) => {
+    e.dataTransfer.setData("text/plain", `[[reference ${id}]]`);
+  };
 
   const handleGenerate = () => {
     if (!prompt) {
@@ -131,6 +137,14 @@ export default function Studio() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                        <Label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Reference Images ({refImages.length}/10)</Label>
+                       <Tooltip>
+                         <TooltipTrigger>
+                            <Info className="w-3 h-3 text-muted-foreground" />
+                         </TooltipTrigger>
+                         <TooltipContent>
+                           <p>Drag images into prompt to use as reference.</p>
+                         </TooltipContent>
+                       </Tooltip>
                        <Button variant="ghost" size="icon" className="h-6 w-6 rounded-full hover:bg-white/10">
                          <Plus className="w-4 h-4" />
                        </Button>
@@ -138,8 +152,16 @@ export default function Studio() {
                     
                     <div className="grid grid-cols-4 gap-2">
                       {refImages.map((img, i) => (
-                        <div key={i} className="aspect-square rounded-md overflow-hidden relative group border border-white/10">
-                          <img src={img} className="w-full h-full object-cover" />
+                        <div 
+                          key={i} 
+                          className="aspect-square rounded-md overflow-hidden relative group border border-white/10 cursor-grab active:cursor-grabbing"
+                          draggable
+                          onDragStart={(e) => handleDragStart(e, img.id)}
+                        >
+                          <img src={img.url} className="w-full h-full object-cover" />
+                          <div className="absolute top-1 left-1 px-1 py-0.5 bg-black/70 rounded text-[8px] text-white/70 font-mono opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                            ID: {img.id}
+                          </div>
                           <button className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
                             <Trash2 className="w-4 h-4" />
                           </button>
