@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { Layout } from "@/components/layout/Layout";
 import { getRenders, deleteRender, getFeedbackForRender, createFeedback } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -162,31 +162,30 @@ export default function Gallery() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <Sidebar />
-      <main className="ml-64 p-8">
+    <Layout>
+      <div className="min-h-screen bg-background p-4 md:p-8">
         <div className="max-w-7xl mx-auto">
-          <div className="flex items-center justify-between mb-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 md:mb-8">
             <div>
-              <h1 className="text-3xl font-heading font-bold text-white" data-testid="text-gallery-title">
+              <h1 className="text-2xl md:text-3xl font-heading font-bold text-white" data-testid="text-gallery-title">
                 Gallery
               </h1>
-              <p className="text-muted-foreground mt-1">
+              <p className="text-muted-foreground mt-1 text-sm md:text-base">
                 All your generated images with prompts and settings
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <span className="text-sm text-muted-foreground">
+              <span className="text-sm text-muted-foreground hidden sm:inline">
                 {filteredAndSortedRenders.length} renders
               </span>
-              <Button onClick={() => setLocation("/studio")} data-testid="button-new-render">
+              <Button onClick={() => setLocation("/studio")} className="w-full sm:w-auto" data-testid="button-new-render">
                 <Wand2 className="w-4 h-4 mr-2" /> New Render
               </Button>
             </div>
           </div>
 
-          <div className="glass-card p-4 mb-6 flex flex-wrap items-center gap-4">
-            <div className="relative flex-1 min-w-[200px]">
+          <div className="glass-card p-3 md:p-4 mb-6 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 md:gap-4">
+            <div className="relative flex-1 min-w-0">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
                 placeholder="Search by prompt..."
@@ -197,39 +196,41 @@ export default function Gallery() {
               />
             </div>
 
-            <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
-              <SelectTrigger className="w-[150px]" data-testid="select-sort-by">
-                <ArrowUpDown className="w-4 h-4 mr-2" />
-                <SelectValue placeholder="Sort by" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="newest">Newest First</SelectItem>
-                <SelectItem value="oldest">Oldest First</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="flex items-center gap-2 sm:gap-3">
+              <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
+                <SelectTrigger className="w-[140px] sm:w-[150px]" data-testid="select-sort-by">
+                  <ArrowUpDown className="w-4 h-4 mr-2" />
+                  <SelectValue placeholder="Sort by" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="newest">Newest First</SelectItem>
+                  <SelectItem value="oldest">Oldest First</SelectItem>
+                </SelectContent>
+              </Select>
 
-            <div className="flex items-center gap-1 border border-border rounded-lg p-1">
-              <Button
-                variant={gridSize === "large" ? "secondary" : "ghost"}
-                size="sm"
-                onClick={() => setGridSize("large")}
-                data-testid="button-grid-large"
-              >
-                <LayoutGrid className="w-4 h-4" />
-              </Button>
-              <Button
-                variant={gridSize === "small" ? "secondary" : "ghost"}
-                size="sm"
-                onClick={() => setGridSize("small")}
-                data-testid="button-grid-small"
-              >
-                <Grid3X3 className="w-4 h-4" />
-              </Button>
+              <div className="flex items-center gap-1 border border-border rounded-lg p-1">
+                <Button
+                  variant={gridSize === "large" ? "secondary" : "ghost"}
+                  size="sm"
+                  onClick={() => setGridSize("large")}
+                  data-testid="button-grid-large"
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                </Button>
+                <Button
+                  variant={gridSize === "small" ? "secondary" : "ghost"}
+                  size="sm"
+                  onClick={() => setGridSize("small")}
+                  data-testid="button-grid-small"
+                >
+                  <Grid3X3 className="w-4 h-4" />
+                </Button>
+              </div>
             </div>
           </div>
 
           {isLoading ? (
-            <div className="grid gap-4" style={{ gridTemplateColumns: gridSize === "large" ? "repeat(3, 1fr)" : "repeat(5, 1fr)" }}>
+            <div className={`grid gap-3 md:gap-4 ${gridSize === "large" ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"}`}>
               {[...Array(9)].map((_, i) => (
                 <div key={i} className="aspect-square bg-muted/20 rounded-xl animate-pulse" />
               ))}
@@ -247,10 +248,11 @@ export default function Gallery() {
             </div>
           ) : (
             <div
-              className="grid gap-4"
-              style={{
-                gridTemplateColumns: gridSize === "large" ? "repeat(3, 1fr)" : "repeat(5, 1fr)",
-              }}
+              className={`grid gap-3 md:gap-4 ${
+                gridSize === "large" 
+                  ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" 
+                  : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+              }`}
             >
               {filteredAndSortedRenders.map((render) => (
                 <div
@@ -483,7 +485,7 @@ export default function Gallery() {
             </DialogContent>
           </Dialog>
         </div>
-      </main>
-    </div>
+      </div>
+    </Layout>
   );
 }

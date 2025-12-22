@@ -25,7 +25,7 @@ export function Sidebar() {
   ];
 
   return (
-    <div className="w-64 h-screen border-r bg-sidebar flex flex-col fixed left-0 top-0 z-50">
+    <div className="w-64 h-screen border-r bg-sidebar hidden lg:flex flex-col fixed left-0 top-0 z-50">
       <div className="p-6 flex items-center gap-3">
         <img src={logo} alt="Adaptaphoria" className="w-8 h-8 rounded-md" />
         <span className="font-heading font-bold text-xl tracking-tight text-white">

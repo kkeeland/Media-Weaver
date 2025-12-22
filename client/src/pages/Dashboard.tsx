@@ -1,4 +1,4 @@
-import { Sidebar } from "@/components/layout/Sidebar";
+import { Layout } from "@/components/layout/Layout";
 import { assets } from "@/lib/mockData";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,20 +16,18 @@ export default function Dashboard() {
   const recentProjects = projects.slice(0, 5);
 
   return (
-    <div className="min-h-screen bg-background text-foreground cyber-grid">
-      <Sidebar />
-      
-      <main className="pl-64">
-        <div className="p-8 max-w-7xl mx-auto space-y-8">
+    <Layout>
+      <div className="min-h-screen bg-background text-foreground cyber-grid">
+        <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6 md:space-y-8">
           
           {/* Header */}
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h1 className="text-4xl font-heading font-bold text-white mb-2">Welcome back, Creator</h1>
-              <p className="text-muted-foreground">Your creative command center is ready.</p>
+              <h1 className="text-2xl md:text-4xl font-heading font-bold text-white mb-2">Welcome back, Creator</h1>
+              <p className="text-muted-foreground text-sm md:text-base">Your creative command center is ready.</p>
             </div>
             <Link href="/studio">
-              <Button size="lg" className="bg-primary text-primary-foreground hover:bg-primary/90 font-bold">
+              <Button size="lg" className="bg-primary text-primary-foreground hover:bg-primary/90 font-bold w-full sm:w-auto">
                 <Plus className="w-5 h-5 mr-2" />
                 New Project
               </Button>
@@ -37,7 +35,7 @@ export default function Dashboard() {
           </div>
 
           {/* Stats Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 md:gap-6">
             <Card className="glass-panel border-white/5">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">Credits Remaining</CardTitle>
@@ -77,11 +75,11 @@ export default function Dashboard() {
           {/* Recent Projects */}
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-heading font-semibold text-white">Recent Projects</h2>
-              <Button variant="ghost" className="text-primary hover:text-primary/80">View all</Button>
+              <h2 className="text-xl md:text-2xl font-heading font-semibold text-white">Recent Projects</h2>
+              <Button variant="ghost" className="text-primary hover:text-primary/80 text-sm">View all</Button>
             </div>
             
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
               {recentProjects.map((project) => (
                 <div key={project.id} className="group relative aspect-video rounded-xl overflow-hidden bg-card border border-white/10 hover:border-primary/50 transition-all cursor-pointer">
                   {project.thumbnail ? (
@@ -121,7 +119,7 @@ export default function Dashboard() {
             </div>
           </div>
         </div>
-      </main>
-    </div>
+      </div>
+    </Layout>
   );
 }

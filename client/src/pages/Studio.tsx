@@ -1,4 +1,4 @@
-import { Sidebar } from "@/components/layout/Sidebar";
+import { Layout } from "@/components/layout/Layout";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Slider } from "@/components/ui/slider";
@@ -396,31 +396,29 @@ export default function Studio() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground overflow-hidden flex">
-      <Sidebar />
-      
-      <main className="flex-1 ml-64 flex flex-col h-screen">
-        <header className="h-16 border-b border-border bg-background/50 backdrop-blur-md flex items-center justify-between px-6 shrink-0 z-10">
-          <div className="flex items-center gap-4">
-            <h1 className="font-heading font-bold text-lg">Studio</h1>
-            <span className="text-xs px-2 py-0.5 rounded-full bg-white/10 text-muted-foreground">
+    <Layout noPadding>
+      <div className="min-h-screen bg-background text-foreground overflow-hidden flex flex-col lg:h-[calc(100vh)]">
+        <header className="h-14 md:h-16 border-b border-border bg-background/50 backdrop-blur-md flex items-center justify-between px-3 md:px-6 shrink-0 z-10">
+          <div className="flex items-center gap-2 md:gap-4">
+            <h1 className="font-heading font-bold text-base md:text-lg">Studio</h1>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-white/10 text-muted-foreground hidden sm:inline">
               {renders.length} renders
             </span>
           </div>
           
-          <div className="flex items-center gap-3">
-             <Button variant="outline" size="sm" className="gap-2" data-testid="button-export">
-               <Download className="w-4 h-4" /> Export
+          <div className="flex items-center gap-2 md:gap-3">
+             <Button variant="outline" size="sm" className="gap-1 md:gap-2 text-xs md:text-sm" data-testid="button-export">
+               <Download className="w-4 h-4" /> <span className="hidden sm:inline">Export</span>
              </Button>
-             <Button size="sm" className="gap-2 bg-accent hover:bg-accent/90 text-white" onClick={handlePostToBlotato} data-testid="button-post-blotato">
-               <Share2 className="w-4 h-4" /> Post to Blotato
+             <Button size="sm" className="gap-1 md:gap-2 bg-accent hover:bg-accent/90 text-white text-xs md:text-sm" onClick={handlePostToBlotato} data-testid="button-post-blotato">
+               <Share2 className="w-4 h-4" /> <span className="hidden sm:inline">Post to Blotato</span>
              </Button>
           </div>
         </header>
 
-        <div className="flex-1 flex overflow-hidden">
+        <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
           
-          <div className="w-80 border-r border-border bg-card/30 flex flex-col overflow-y-auto">
+          <div className="w-full lg:w-80 border-b lg:border-b-0 lg:border-r border-border bg-card/30 flex flex-col overflow-y-auto max-h-[50vh] lg:max-h-none">
             <Tabs defaultValue="generate" className="w-full">
               <TabsList className="w-full grid grid-cols-3 rounded-none bg-transparent border-b border-border p-0 h-12">
                 <TabsTrigger value="generate" className="rounded-none data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:text-primary text-xs uppercase tracking-wider h-full" data-testid="tab-generate">Generate</TabsTrigger>
@@ -664,8 +662,8 @@ export default function Studio() {
             </Tabs>
           </div>
 
-          <div className="flex-1 flex flex-col relative">
-            <div className="flex-1 flex items-center justify-center p-8 overflow-hidden">
+          <div className="flex-1 flex flex-col relative min-h-[300px] lg:min-h-0">
+            <div className="flex-1 flex items-center justify-center p-4 md:p-8 overflow-hidden">
                <AnimatePresence mode="wait">
                  {selectedImage ? (
                    <motion.div
@@ -678,7 +676,7 @@ export default function Studio() {
                      <img 
                        src={selectedImage} 
                        alt="Generated" 
-                       className="max-h-[70vh] max-w-full rounded-xl shadow-2xl object-contain"
+                       className="max-h-[50vh] lg:max-h-[70vh] max-w-full rounded-xl shadow-2xl object-contain"
                        data-testid="img-selected-output"
                      />
                      <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
@@ -689,20 +687,20 @@ export default function Studio() {
                    </motion.div>
                  ) : (
                    <div className="text-center text-muted-foreground">
-                     <Wand2 className="w-16 h-16 mx-auto mb-4 opacity-20" />
-                     <p>Ready to create. Enter a prompt to begin.</p>
+                     <Wand2 className="w-12 h-12 md:w-16 md:h-16 mx-auto mb-4 opacity-20" />
+                     <p className="text-sm md:text-base">Ready to create. Enter a prompt to begin.</p>
                    </div>
                  )}
                </AnimatePresence>
             </div>
 
             {generatedImages.length > 1 && (
-              <div className="border-t border-border bg-card/50 p-4">
-                <div className="flex gap-3 justify-center">
+              <div className="border-t border-border bg-card/50 p-3 md:p-4">
+                <div className="flex gap-2 md:gap-3 justify-center flex-wrap">
                   {generatedImages.map((img, i) => (
                     <button
                       key={i}
-                      className={`w-16 h-16 rounded-lg overflow-hidden border-2 transition-all ${
+                      className={`w-12 h-12 md:w-16 md:h-16 rounded-lg overflow-hidden border-2 transition-all ${
                         selectedImage === img ? 'border-primary ring-2 ring-primary/30' : 'border-white/10 opacity-70 hover:opacity-100'
                       }`}
                       onClick={() => setSelectedImage(img)}
@@ -716,7 +714,7 @@ export default function Studio() {
             )}
           </div>
 
-          <div className="w-72 border-l border-border bg-card/30 flex flex-col">
+          <div className="hidden lg:flex w-72 border-l border-border bg-card/30 flex-col">
             <div className="h-12 border-b border-border flex items-center px-4 gap-2">
               <History className="w-4 h-4 text-muted-foreground" />
               <span className="text-xs uppercase tracking-wider font-bold text-muted-foreground">Render History</span>
@@ -774,7 +772,6 @@ export default function Studio() {
           </div>
 
         </div>
-      </main>
 
       <Dialog open={showAssetPicker} onOpenChange={setShowAssetPicker}>
         <DialogContent className="max-w-3xl bg-card border-white/10">
@@ -907,6 +904,7 @@ export default function Studio() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+      </div>
+    </Layout>
   );
 }

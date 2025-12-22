@@ -1,4 +1,4 @@
-import { Sidebar } from "@/components/layout/Sidebar";
+import { Layout } from "@/components/layout/Layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -150,16 +150,14 @@ export default function Assets() {
   });
 
   return (
-    <div className="min-h-screen bg-background text-foreground cyber-grid">
-      <Sidebar />
-      
-      <main className="pl-64">
-        <div className="p-8 max-w-7xl mx-auto space-y-8">
+    <Layout>
+      <div className="min-h-screen bg-background text-foreground cyber-grid">
+        <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6 md:space-y-8">
           
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h1 className="text-3xl font-heading font-bold text-white mb-2" data-testid="text-assets-title">Asset Database</h1>
-              <p className="text-muted-foreground">Manage your creative building blocks.</p>
+              <h1 className="text-2xl md:text-3xl font-heading font-bold text-white mb-2" data-testid="text-assets-title">Asset Database</h1>
+              <p className="text-muted-foreground text-sm md:text-base">Manage your creative building blocks.</p>
             </div>
             <div className="flex items-center gap-3">
               <input
@@ -172,7 +170,7 @@ export default function Assets() {
                 data-testid="input-file-upload"
               />
               <Button 
-                className="bg-primary text-primary-foreground hover:bg-primary/90"
+                className="bg-primary text-primary-foreground hover:bg-primary/90 w-full sm:w-auto"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploading}
                 data-testid="button-upload-assets"
@@ -189,39 +187,42 @@ export default function Assets() {
 
           <Tabs value={category} onValueChange={(v) => setCategory(v as any)} className="mb-4">
             <TabsList className="grid w-full max-w-md grid-cols-3">
-              <TabsTrigger value="render" className="flex items-center gap-2" data-testid="tab-category-renders">
+              <TabsTrigger value="render" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm" data-testid="tab-category-renders">
                 <Image className="w-4 h-4" />
-                Renders
+                <span className="hidden sm:inline">Renders</span>
+                <span className="sm:hidden">Renders</span>
               </TabsTrigger>
-              <TabsTrigger value="company" className="flex items-center gap-2" data-testid="tab-category-company">
+              <TabsTrigger value="company" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm" data-testid="tab-category-company">
                 <Building2 className="w-4 h-4" />
-                Company Assets
+                <span className="hidden sm:inline">Company Assets</span>
+                <span className="sm:hidden">Company</span>
               </TabsTrigger>
-              <TabsTrigger value="product" className="flex items-center gap-2" data-testid="tab-category-products">
+              <TabsTrigger value="product" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm" data-testid="tab-category-products">
                 <Package className="w-4 h-4" />
-                Products
+                <span className="hidden sm:inline">Products</span>
+                <span className="sm:hidden">Products</span>
               </TabsTrigger>
             </TabsList>
           </Tabs>
 
-          <div className="flex items-center gap-4 bg-card/30 p-2 rounded-lg border border-white/5 backdrop-blur-sm">
-            <div className="relative flex-1 max-w-md">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 bg-card/30 p-2 rounded-lg border border-white/5 backdrop-blur-sm">
+            <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input 
-                placeholder="Search assets by name or tag..." 
+                placeholder="Search assets..." 
                 className="pl-9 bg-black/20 border-white/10 focus:bg-black/40 transition-colors"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 data-testid="input-search-assets"
               />
             </div>
-            <div className="h-6 w-px bg-white/10" />
-            <div className="flex items-center gap-2">
+            <div className="h-px sm:h-6 w-full sm:w-px bg-white/10" />
+            <div className="flex items-center gap-2 overflow-x-auto">
               <Button 
                 variant={filter === "all" ? "secondary" : "ghost"} 
                 size="sm" 
                 onClick={() => setFilter("all")}
-                className="text-xs"
+                className="text-xs shrink-0"
                 data-testid="button-filter-all"
               >
                 All
@@ -230,7 +231,7 @@ export default function Assets() {
                 variant={filter === "image" ? "secondary" : "ghost"} 
                 size="sm" 
                 onClick={() => setFilter("image")}
-                className="text-xs"
+                className="text-xs shrink-0"
                 data-testid="button-filter-images"
               >
                 Images
@@ -239,7 +240,7 @@ export default function Assets() {
                 variant={filter === "video" ? "secondary" : "ghost"} 
                 size="sm" 
                 onClick={() => setFilter("video")}
-                className="text-xs"
+                className="text-xs shrink-0"
                 data-testid="button-filter-videos"
               >
                 Videos
@@ -247,7 +248,7 @@ export default function Assets() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-6">
             <div 
               className="aspect-square rounded-xl border border-dashed border-white/20 flex flex-col items-center justify-center gap-3 hover:bg-white/5 transition-colors cursor-pointer group bg-card/10"
               onClick={() => fileInputRef.current?.click()}
@@ -332,7 +333,7 @@ export default function Assets() {
           </div>
 
         </div>
-      </main>
-    </div>
+      </div>
+    </Layout>
   );
 }
