@@ -36,6 +36,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { generateImages, createAsset, createRender, getAssets, getRenders, getPromptTemplates, createPromptTemplate, deletePromptTemplate } from "@/lib/api";
 import { useLocation, useSearch } from "wouter";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import type { Render, PromptTemplate } from "@shared/schema";
@@ -48,11 +49,14 @@ interface ReferenceImage {
   name: string;
 }
 
+const ASSET_CATEGORIES = ["render", "company", "product"] as const;
+
 export default function Studio() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const searchString = useSearch();
+  const isMobile = useIsMobile();
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImages, setGeneratedImages] = useState<string[]>([]);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -921,7 +925,24 @@ export default function Studio() {
               />
             </div>
 
-            <div className="max-h-[400px] overflow-y-auto">
+            <motion.div 
+              className="max-h-[400px] overflow-y-auto touch-pan-y"
+              drag={isMobile ? "x" : false}
+              dragSnapToOrigin
+              dragElastic={0.5}
+              onDragEnd={(_, info) => {
+                const threshold = 80;
+                const velocity = info.velocity.x;
+                const offset = info.offset.x;
+                const currentIndex = ASSET_CATEGORIES.indexOf(assetCategory);
+                
+                if ((offset < -threshold || velocity < -500) && currentIndex < ASSET_CATEGORIES.length - 1) {
+                  setAssetCategory(ASSET_CATEGORIES[currentIndex + 1]);
+                } else if ((offset > threshold || velocity > 500) && currentIndex > 0) {
+                  setAssetCategory(ASSET_CATEGORIES[currentIndex - 1]);
+                }
+              }}
+            >
               {isLoadingAssets && assets.length === 0 ? (
                 <div className="grid grid-cols-4 gap-3">
                   {Array(8).fill(0).map((_, i) => (
@@ -980,7 +1001,7 @@ export default function Studio() {
                   ))}
                 </div>
               )}
-            </div>
+            </motion.div>
 
             <div className="flex items-center justify-between pt-4 border-t border-border">
               <span className="text-sm text-muted-foreground">
