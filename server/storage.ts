@@ -34,7 +34,9 @@ export interface IStorage {
   getAssets(): Promise<Asset[]>;
   getAsset(id: number): Promise<Asset | undefined>;
   createAsset(asset: InsertAsset): Promise<Asset>;
+  updateAsset(id: number, asset: Partial<InsertAsset>): Promise<Asset>;
   deleteAsset(id: number): Promise<void>;
+  getAssetsNeedingMigration(limit: number): Promise<Asset[]>;
   
   // Project methods
   getProjects(): Promise<Project[]>;
@@ -106,8 +108,24 @@ export class DatabaseStorage implements IStorage {
     return asset;
   }
   
+  async updateAsset(id: number, updateData: Partial<InsertAsset>): Promise<Asset> {
+    const [asset] = await db
+      .update(assets)
+      .set(updateData)
+      .where(eq(assets.id, id))
+      .returning();
+    return asset;
+  }
+
   async deleteAsset(id: number): Promise<void> {
     await db.delete(assets).where(eq(assets.id, id));
+  }
+  
+  async getAssetsNeedingMigration(limit: number): Promise<Asset[]> {
+    const allAssets = await db.select().from(assets);
+    return allAssets
+      .filter(a => a.url?.startsWith('data:') && (!a.thumbnail || a.thumbnail.length < 100))
+      .slice(0, limit);
   }
   
   // Project methods

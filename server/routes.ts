@@ -603,5 +603,64 @@ export async function registerRoutes(
     }
   });
 
+  // Migration endpoint to generate thumbnails for existing assets
+  app.post("/api/admin/migrate-assets", async (req, res) => {
+    try {
+      const batchSize = req.body.batchSize || 5;
+      const assetsToMigrate = await storage.getAssetsNeedingMigration(batchSize);
+      
+      if (assetsToMigrate.length === 0) {
+        return res.json({ migrated: 0, remaining: 0, message: "All assets already migrated" });
+      }
+
+      let migrated = 0;
+      const errors: string[] = [];
+
+      for (const asset of assetsToMigrate) {
+        try {
+          // Generate thumbnail from base64 URL
+          const thumbnailDataUrl = await generateThumbnail(asset.url);
+          
+          // Optionally upload to object storage
+          let newUrl = asset.url;
+          if (asset.url.startsWith('data:')) {
+            const matches = asset.url.match(/^data:([^;]+);base64,(.+)$/);
+            if (matches) {
+              try {
+                const objectPath = await objectStorageService.uploadBase64Image(matches[2], matches[1]);
+                newUrl = objectPath;
+              } catch (uploadErr) {
+                console.log(`Could not upload asset ${asset.id} to object storage, keeping data URL`);
+              }
+            }
+          }
+
+          // Update asset with thumbnail and optionally new URL
+          await storage.updateAsset(asset.id, {
+            thumbnail: thumbnailDataUrl || undefined,
+            url: newUrl,
+          });
+          migrated++;
+        } catch (err) {
+          console.error(`Failed to migrate asset ${asset.id}:`, err);
+          errors.push(`Asset ${asset.id}: ${err}`);
+        }
+      }
+
+      // Check remaining
+      const remaining = await storage.getAssetsNeedingMigration(1);
+      
+      res.json({ 
+        migrated, 
+        remaining: remaining.length > 0 ? "more" : 0,
+        errors: errors.length > 0 ? errors : undefined,
+        message: `Migrated ${migrated} assets` 
+      });
+    } catch (error) {
+      console.error("Migration error:", error);
+      res.status(500).json({ error: "Migration failed" });
+    }
+  });
+
   return httpServer;
 }

@@ -832,7 +832,22 @@ export default function Studio() {
                       onClick={() => toggleAssetSelection(asset.id)}
                       data-testid={`asset-option-${asset.id}`}
                     >
-                      <img src={asset.thumbnail || asset.url} alt={asset.title} className="w-full h-full object-cover" loading="lazy" />
+                      <img 
+                        src={asset.thumbnail || (!asset.url.startsWith('data:') ? asset.url : undefined)} 
+                        alt={asset.title} 
+                        className="w-full h-full object-cover" 
+                        loading="lazy"
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          target.style.display = 'none';
+                          target.parentElement?.classList.add('bg-muted/30');
+                        }}
+                      />
+                      {(!asset.thumbnail && asset.url.startsWith('data:')) && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-muted/30 text-muted-foreground">
+                          <Database className="w-8 h-8 opacity-50" />
+                        </div>
+                      )}
                       {selectedAssetIds.has(asset.id) && (
                         <div className="absolute top-1 right-1 w-5 h-5 rounded-full bg-primary flex items-center justify-center">
                           <Check className="w-3 h-3 text-black" />
