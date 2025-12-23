@@ -6,6 +6,7 @@ import {
   renders,
   feedback,
   promptTemplates,
+  creativePrompts,
   type User, 
   type InsertUser,
   type Asset,
@@ -19,7 +20,9 @@ import {
   type Feedback,
   type InsertFeedback,
   type PromptTemplate,
-  type InsertPromptTemplate
+  type InsertPromptTemplate,
+  type CreativePrompt,
+  type InsertCreativePrompt
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc } from "drizzle-orm";
@@ -68,6 +71,14 @@ export interface IStorage {
   getPromptTemplate(id: number): Promise<PromptTemplate | undefined>;
   createPromptTemplate(template: InsertPromptTemplate): Promise<PromptTemplate>;
   deletePromptTemplate(id: number): Promise<void>;
+  
+  // Creative Prompts methods
+  getCreativePrompts(limit?: number): Promise<CreativePrompt[]>;
+  getUnusedCreativePrompts(limit?: number): Promise<CreativePrompt[]>;
+  createCreativePrompt(prompt: InsertCreativePrompt): Promise<CreativePrompt>;
+  markCreativePromptUsed(id: number): Promise<CreativePrompt>;
+  deleteCreativePrompt(id: number): Promise<void>;
+  clearOldCreativePrompts(): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -248,6 +259,37 @@ export class DatabaseStorage implements IStorage {
   
   async deletePromptTemplate(id: number): Promise<void> {
     await db.delete(promptTemplates).where(eq(promptTemplates.id, id));
+  }
+  
+  // Creative Prompts methods
+  async getCreativePrompts(limit: number = 10): Promise<CreativePrompt[]> {
+    return await db.select().from(creativePrompts).orderBy(desc(creativePrompts.generatedAt)).limit(limit);
+  }
+  
+  async getUnusedCreativePrompts(limit: number = 5): Promise<CreativePrompt[]> {
+    return await db.select().from(creativePrompts)
+      .where(eq(creativePrompts.used, false))
+      .orderBy(desc(creativePrompts.generatedAt))
+      .limit(limit);
+  }
+  
+  async createCreativePrompt(insertPrompt: InsertCreativePrompt): Promise<CreativePrompt> {
+    const [prompt] = await db.insert(creativePrompts).values(insertPrompt).returning();
+    return prompt;
+  }
+  
+  async markCreativePromptUsed(id: number): Promise<CreativePrompt> {
+    const [prompt] = await db.update(creativePrompts).set({ used: true }).where(eq(creativePrompts.id, id)).returning();
+    return prompt;
+  }
+  
+  async deleteCreativePrompt(id: number): Promise<void> {
+    await db.delete(creativePrompts).where(eq(creativePrompts.id, id));
+  }
+  
+  async clearOldCreativePrompts(): Promise<void> {
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    await db.delete(creativePrompts).where(eq(creativePrompts.used, true));
   }
 }
 

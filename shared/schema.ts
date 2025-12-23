@@ -156,3 +156,19 @@ export const insertPromptTemplateSchema = createInsertSchema(promptTemplates).om
 });
 export type InsertPromptTemplate = z.infer<typeof insertPromptTemplateSchema>;
 export type PromptTemplate = typeof promptTemplates.$inferSelect;
+
+export const creativePrompts = pgTable("creative_prompts", {
+  id: serial("id").primaryKey(),
+  prompt: text("prompt").notNull(),
+  category: text("category").notNull().default("general"),
+  theme: text("theme"),
+  used: boolean("used").notNull().default(false),
+  generatedAt: timestamp("generated_at").defaultNow().notNull(),
+});
+
+export const insertCreativePromptSchema = createInsertSchema(creativePrompts).omit({
+  id: true,
+  generatedAt: true,
+});
+export type InsertCreativePrompt = z.infer<typeof insertCreativePromptSchema>;
+export type CreativePrompt = typeof creativePrompts.$inferSelect;
