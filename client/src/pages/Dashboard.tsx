@@ -13,7 +13,7 @@ import type { CreativePrompt } from "@shared/schema";
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
-  const [promptCategory, setPromptCategory] = useState("general");
+  const [promptCategory, setPromptCategory] = useState("energize");
   const queryClient = useQueryClient();
   
   const { data: projects = [] } = useQuery({
@@ -175,14 +175,14 @@ export default function Dashboard() {
                     <SelectValue placeholder="Category" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="general">General</SelectItem>
-                    <SelectItem value="portrait">Portrait</SelectItem>
-                    <SelectItem value="landscape">Landscape</SelectItem>
-                    <SelectItem value="abstract">Abstract</SelectItem>
+                    <SelectItem value="energize">Energize</SelectItem>
+                    <SelectItem value="unwind">Unwind</SelectItem>
+                    <SelectItem value="lifestyle">Lifestyle</SelectItem>
                     <SelectItem value="product">Product</SelectItem>
                     <SelectItem value="fantasy">Fantasy</SelectItem>
-                    <SelectItem value="vintage">Vintage</SelectItem>
-                    <SelectItem value="minimalist">Minimalist</SelectItem>
+                    <SelectItem value="seasonal">Seasonal</SelectItem>
+                    <SelectItem value="artistic">Artistic</SelectItem>
+                    <SelectItem value="social">Social Media</SelectItem>
                   </SelectContent>
                 </Select>
                 <Button 

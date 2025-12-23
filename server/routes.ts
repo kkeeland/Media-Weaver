@@ -928,22 +928,46 @@ export async function registerRoutes(
 
   app.post("/api/creative-prompts/generate", async (req, res) => {
     try {
-      const { category = "general", count = 5 } = req.body;
+      const { category = "energize", count = 5 } = req.body;
       
-      const categories: Record<string, string> = {
-        general: "creative and artistic",
-        portrait: "portrait and character-focused",
-        landscape: "nature and landscape",
-        abstract: "abstract and conceptual",
-        product: "product and commercial",
-        fantasy: "fantasy and sci-fi",
-        vintage: "vintage and retro",
-        minimalist: "minimalist and clean"
+      const adaptaphoriaFlavors = {
+        energize: ["Dragon Fruit Energize", "Blackberry Cola Energize"],
+        unwind: ["White Peach Unwind", "Chill Berry Unwind"],
       };
       
-      const categoryDesc = categories[category] || categories.general;
+      const categories: Record<string, string> = {
+        energize: "high-energy, vibrant, dynamic scenes featuring Energize line cans (Dragon Fruit Energize with bold magenta/pink tones, Blackberry Cola Energize with deep purple/black tones)",
+        unwind: "calm, relaxing, serene scenes featuring Unwind line cans (White Peach Unwind with soft peach/cream tones, Chill Berry Unwind with cool blue/purple berry tones)",
+        lifestyle: "lifestyle and social moments featuring Adaptaphoria cans in real-world settings like beach parties, gaming sessions, workout scenes, or cozy evenings",
+        product: "professional product photography showcasing Adaptaphoria cans with dramatic lighting, condensation, and premium beverage aesthetics",
+        fantasy: "fantastical and surreal scenes where Adaptaphoria cans are the hero element in magical or dreamlike environments",
+        seasonal: "seasonal and holiday-themed scenes featuring Adaptaphoria cans for summer vibes, winter chill, spring freshness, or autumn warmth",
+        artistic: "artistic and abstract compositions with Adaptaphoria cans as the central focus using bold colors, splashes, and creative photography techniques",
+        social: "social media ready shots of Adaptaphoria cans perfect for Instagram, TikTok, or influencer content"
+      };
       
-      const systemPrompt = `You are a creative director helping artists generate unique image prompts. Generate ${count} diverse, inspiring prompts for ${categoryDesc} AI image generation. Each prompt should be detailed enough to create a compelling image (50-150 words), include artistic style suggestions, lighting, mood, and composition hints. Return ONLY a JSON array of objects with "prompt" and "theme" fields. Example: [{"prompt": "A serene Japanese garden...", "theme": "Tranquility"}]`;
+      const categoryDesc = categories[category] || categories.energize;
+      const allFlavors = [...adaptaphoriaFlavors.energize, ...adaptaphoriaFlavors.unwind].join(", ");
+      
+      const systemPrompt = `You are the creative director for Adaptaphoria.com, a premium canned beverage brand. Generate ${count} diverse, inspiring image prompts for AI image generation.
+
+BRAND CONTEXT:
+- Adaptaphoria makes premium canned drinks in two lines:
+  - ENERGIZE line: Dragon Fruit Energize (vibrant magenta/pink), Blackberry Cola Energize (deep purple/black)
+  - UNWIND line: White Peach Unwind (soft peach/cream), Chill Berry Unwind (cool blue/berry)
+- Every prompt MUST feature one or more Adaptaphoria cans as a central element
+- The cans should be sleek, modern, with condensation droplets for freshness
+
+STYLE FOCUS: ${categoryDesc}
+
+REQUIREMENTS:
+- Each prompt must explicitly mention "Adaptaphoria can" or "Adaptaphoria cans"
+- Include specific flavor names when relevant
+- Describe the can's appearance, positioning, and how it interacts with the scene
+- Include lighting, mood, color palette, and composition details
+- Prompts should be 50-150 words and ready for AI image generation
+
+Return ONLY a JSON array of objects with "prompt" and "theme" fields. Example: [{"prompt": "A sleek Adaptaphoria Dragon Fruit Energize can...", "theme": "Summer Energy"}]`;
       
       const response = await textAi.models.generateContent({
         model: "gemini-2.5-flash",
