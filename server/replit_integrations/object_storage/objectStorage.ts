@@ -156,25 +156,34 @@ export class ObjectStorageService {
 
   // Gets the object entity file from the object path.
   async getObjectEntityFile(objectPath: string): Promise<File> {
+    console.log(`[ObjectStorage] getObjectEntityFile called with: ${objectPath}`);
     if (!objectPath.startsWith("/objects/")) {
+      console.log(`[ObjectStorage] Path does not start with /objects/`);
       throw new ObjectNotFoundError();
     }
 
     const parts = objectPath.slice(1).split("/");
+    console.log(`[ObjectStorage] Path parts:`, parts);
     if (parts.length < 2) {
+      console.log(`[ObjectStorage] Not enough path parts`);
       throw new ObjectNotFoundError();
     }
 
     const entityId = parts.slice(1).join("/");
+    console.log(`[ObjectStorage] entityId: ${entityId}`);
     let entityDir = this.getPrivateObjectDir();
+    console.log(`[ObjectStorage] entityDir (raw): ${entityDir}`);
     if (!entityDir.endsWith("/")) {
       entityDir = `${entityDir}/`;
     }
     const objectEntityPath = `${entityDir}${entityId}`;
+    console.log(`[ObjectStorage] Full objectEntityPath: ${objectEntityPath}`);
     const { bucketName, objectName } = parseObjectPath(objectEntityPath);
+    console.log(`[ObjectStorage] bucketName: ${bucketName}, objectName: ${objectName}`);
     const bucket = objectStorageClient.bucket(bucketName);
     const objectFile = bucket.file(objectName);
     const [exists] = await objectFile.exists();
+    console.log(`[ObjectStorage] File exists: ${exists}`);
     if (!exists) {
       throw new ObjectNotFoundError();
     }
@@ -240,17 +249,22 @@ export class ObjectStorageService {
 
   // Downloads an object and returns it as base64 with mimeType
   async getObjectAsBase64(objectPath: string): Promise<{ base64: string; mimeType: string } | null> {
+    console.log(`[ObjectStorage] getObjectAsBase64 called with path: ${objectPath}`);
     try {
+      console.log(`[ObjectStorage] PRIVATE_OBJECT_DIR: ${this.getPrivateObjectDir()}`);
       const file = await this.getObjectEntityFile(objectPath);
+      console.log(`[ObjectStorage] Got file reference, fetching metadata...`);
       const [metadata] = await file.getMetadata();
       const mimeType = metadata.contentType || "image/png";
+      console.log(`[ObjectStorage] Metadata mimeType: ${mimeType}`);
       
       const [buffer] = await file.download();
       const base64 = buffer.toString("base64");
+      console.log(`[ObjectStorage] Successfully downloaded, base64 length: ${base64.length}`);
       
       return { base64, mimeType };
     } catch (error) {
-      console.error("Error downloading object as base64:", error);
+      console.error(`[ObjectStorage] Error downloading object as base64 for ${objectPath}:`, error);
       return null;
     }
   }
