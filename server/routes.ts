@@ -364,7 +364,13 @@ export async function registerRoutes(
         }
       }
 
-      console.log(`Processing ${generateCount} images with ${processedReferences.length} reference images`);
+      const requestedRefCount = referenceImages.length;
+      const processedRefCount = processedReferences.length;
+      const refWarning = requestedRefCount > 0 && processedRefCount < requestedRefCount 
+        ? `${requestedRefCount - processedRefCount} of ${requestedRefCount} reference images could not be processed.`
+        : null;
+      
+      console.log(`Processing ${generateCount} images with ${processedRefCount}/${requestedRefCount} reference images`);
 
       for (let i = 0; i < generateCount; i++) {
         const contents: any[] = [];
@@ -429,7 +435,12 @@ export async function registerRoutes(
         }
       }
 
-      res.json({ images });
+      res.json({ 
+        images, 
+        refProcessed: processedRefCount,
+        refRequested: requestedRefCount,
+        warning: refWarning
+      });
     } catch (error) {
       console.error("Image generation error:", error);
       res.status(500).json({ error: "Image generation failed" });

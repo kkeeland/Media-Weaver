@@ -282,10 +282,20 @@ export default function Studio() {
           console.error("Failed to save render to history:", err);
         }
         
-        toast({
-          title: "Generation Complete",
-          description: `Nano Banana AI created ${result.images.length} image(s).`,
-        });
+        // Show warning if some reference images couldn't be processed
+        if (result.warning) {
+          toast({
+            title: "Generation Complete (with warning)",
+            description: result.warning,
+            variant: "default"
+          });
+        } else {
+          const refInfo = (result.refProcessed ?? 0) > 0 ? ` using ${result.refProcessed} reference image(s)` : '';
+          toast({
+            title: "Generation Complete",
+            description: `Nano Banana AI created ${result.images.length} image(s)${refInfo}.`,
+          });
+        }
       }
     } catch (error) {
       toast({
