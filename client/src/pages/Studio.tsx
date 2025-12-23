@@ -98,10 +98,10 @@ export default function Studio() {
   const [templateName, setTemplateName] = useState("");
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
 
-  const { data: assets = [], isLoading: isLoadingAssets } = useQuery({
+  const { data: assets = [], isLoading: isLoadingAssets, isFetching: isFetchingAssets } = useQuery({
     queryKey: ["/api/assets"],
     queryFn: getAssets,
-    enabled: showAssetPicker,
+    staleTime: 30000,
   });
 
   const { data: renders = [] } = useQuery({
@@ -912,7 +912,7 @@ export default function Studio() {
             </div>
 
             <div className="max-h-[400px] overflow-y-auto">
-              {isLoadingAssets ? (
+              {isLoadingAssets && assets.length === 0 ? (
                 <div className="grid grid-cols-4 gap-3">
                   {Array(8).fill(0).map((_, i) => (
                     <div key={i} className="aspect-square rounded-lg bg-muted/20 animate-pulse" />
