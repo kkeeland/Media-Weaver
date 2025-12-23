@@ -60,11 +60,11 @@ export async function generateImageWithResolution(
       contents,
       config: {
         responseModalities: [Modality.TEXT, Modality.IMAGE],
-        // @ts-ignore - imageConfig with image_size parameter for Gemini 3 Pro Image (Nano Banana Pro)
+        // @ts-ignore - imageConfig with imageSize parameter for Gemini 3 Pro Image (Nano Banana Pro)
         imageConfig: {
           aspectRatio: aspectRatio,
-          // image_size uses uppercase K format: "1K", "2K", "4K"
-          image_size: resolution,
+          // imageSize uses uppercase K format: "1K", "2K", "4K"
+          imageSize: resolution,
         },
       },
     });

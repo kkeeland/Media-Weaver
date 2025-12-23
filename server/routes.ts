@@ -516,7 +516,13 @@ export async function registerRoutes(
       const use4KModel = is4KModelAvailable();
       const modelName = use4KModel ? "gemini-3-pro-image-preview" : "gemini-2.5-flash-image";
       
-      console.log(`Using ${modelName} for image generation (4K model available: ${use4KModel}, resolution: ${resolution})`);
+      console.log(`[IMAGE GEN] ========================================`);
+      console.log(`[IMAGE GEN] Model: ${modelName}`);
+      console.log(`[IMAGE GEN] 4K Available: ${use4KModel}`);
+      console.log(`[IMAGE GEN] Requested Resolution: ${resolution}`);
+      console.log(`[IMAGE GEN] Aspect Ratio: ${aspectRatio}`);
+      console.log(`[IMAGE GEN] Reference Images: ${referenceImages.length}`);
+      console.log(`[IMAGE GEN] ========================================`);
 
       // Pre-process reference images to convert any URLs to base64
       const processedReferences: { mimeType: string; data: string }[] = [];
@@ -724,7 +730,7 @@ ${prompt}
         refProcessed: processedRefCount,
         refRequested: requestedRefCount,
         warning: refWarning,
-        model: use4KModel ? "gemini-3-pro-image" : "gemini-2.5-flash-image",
+        model: modelName,
         resolution: resolution
       });
     } catch (error) {

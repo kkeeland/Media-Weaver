@@ -60,6 +60,7 @@ export default function Studio() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImages, setGeneratedImages] = useState<string[]>([]);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [lastGenInfo, setLastGenInfo] = useState<{ model: string; resolution: string } | null>(null);
   const [prompt, setPrompt] = useState(() => {
     const params = new URLSearchParams(searchString);
     return params.get("prompt") || "";
@@ -296,6 +297,11 @@ export default function Studio() {
         setGeneratedImages(imageUrls);
         setSelectedImage(imageUrls[0]);
         setMobilePreviewOpen(true);
+        
+        // Store model/resolution info for display
+        if (result.model && result.resolution) {
+          setLastGenInfo({ model: result.model, resolution: result.resolution });
+        }
 
         for (const img of result.images) {
           try {
@@ -318,11 +324,11 @@ export default function Studio() {
           await createRender({
             prompt,
             aspectRatio,
-            model: "Nano Pro v2",
+            model: result.model || "Nano Pro v2",
             referenceImages: referenceBase64,
             outputImages: imageUrls,
             thumbnail: result.images[0]?.thumbnail || null,
-            settings: { variationCount, resolution }
+            settings: { variationCount, resolution: result.resolution || resolution, actualModel: result.model }
           });
           queryClient.invalidateQueries({ queryKey: ["/api/renders"] });
         } catch (err) {
@@ -782,6 +788,11 @@ export default function Studio() {
                        className="max-h-[70vh] max-w-full rounded-xl shadow-2xl object-contain"
                        data-testid="img-selected-output"
                      />
+                     {lastGenInfo && (
+                       <div className="absolute top-3 left-3 bg-black/70 backdrop-blur-sm text-white text-xs px-2 py-1 rounded-md font-mono" data-testid="badge-model-info">
+                         {lastGenInfo.model} · {lastGenInfo.resolution}
+                       </div>
+                     )}
                      <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
                         <Button size="icon" variant="secondary" className="rounded-full h-8 w-8 shadow-lg" data-testid="button-download-selected">
                           <Download className="w-4 h-4" />
@@ -863,6 +874,11 @@ export default function Studio() {
                           className="max-h-[50vh] max-w-full rounded-xl shadow-2xl object-contain"
                           data-testid="img-mobile-selected-output"
                         />
+                        {lastGenInfo && (
+                          <div className="absolute top-2 left-2 bg-black/70 backdrop-blur-sm text-white text-[10px] px-1.5 py-0.5 rounded font-mono" data-testid="badge-mobile-model-info">
+                            {lastGenInfo.model} · {lastGenInfo.resolution}
+                          </div>
+                        )}
                         <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
                           <Button size="icon" variant="secondary" className="rounded-full h-8 w-8 shadow-lg" data-testid="button-download-mobile">
                             <Download className="w-4 h-4" />
