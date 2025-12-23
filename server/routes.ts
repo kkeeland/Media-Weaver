@@ -299,7 +299,11 @@ export async function registerRoutes(
     }
   });
 
+  // Create object storage service instance for file uploads
+  const objectStorageService = new ObjectStorageService();
+
   // Image Generation API (Gemini Nano Banana via Replit AI Integrations)
+  
   app.post("/api/generate/images", async (req, res) => {
     try {
       const { prompt, n = 1, referenceImages = [], aspectRatio = "1:1", resolution = "1K" } = req.body;
@@ -308,7 +312,7 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Prompt is required" });
       }
 
-      const images: { url: string; base64?: string; mimeType?: string }[] = [];
+      const images: { url: string; thumbnail?: string | null; base64?: string; mimeType?: string }[] = [];
       const generateCount = Math.min(n, 4);
       
       // Build enhanced prompt with quality and aspect ratio instructions
@@ -367,11 +371,28 @@ export async function registerRoutes(
 
         if (imagePart?.inlineData?.data) {
           const mimeType = imagePart.inlineData.mimeType || "image/png";
-          images.push({
-            url: `data:${mimeType};base64,${imagePart.inlineData.data}`,
-            base64: imagePart.inlineData.data,
-            mimeType,
-          });
+          const base64Data = imagePart.inlineData.data;
+          
+          // Upload to object storage instead of returning base64
+          try {
+            const objectPath = await objectStorageService.uploadBase64Image(base64Data, mimeType);
+            // Generate thumbnail from base64 data
+            const thumbnailDataUrl = await generateThumbnail(`data:${mimeType};base64,${base64Data}`);
+            images.push({
+              url: objectPath,
+              thumbnail: thumbnailDataUrl,
+              mimeType,
+            });
+          } catch (uploadError) {
+            console.error("Failed to upload to object storage, falling back to base64:", uploadError);
+            // Fallback to base64 data URL if object storage fails
+            const thumbnailDataUrl = await generateThumbnail(`data:${mimeType};base64,${base64Data}`);
+            images.push({
+              url: `data:${mimeType};base64,${base64Data}`,
+              thumbnail: thumbnailDataUrl,
+              mimeType,
+            });
+          }
         }
       }
 
@@ -526,8 +547,6 @@ export async function registerRoutes(
   registerObjectStorageRoutes(app);
 
   // Extended upload endpoint that also creates an asset
-  const objectStorageService = new ObjectStorageService();
-  
   app.post("/api/uploads/with-asset", async (req, res) => {
     try {
       const { name, size, contentType, tags = [], source = "upload" } = req.body;

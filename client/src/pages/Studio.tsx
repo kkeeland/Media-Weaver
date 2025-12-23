@@ -252,6 +252,7 @@ export default function Studio() {
               title: `Generated - ${new Date().toLocaleString()}`,
               type: "image",
               url: img.url,
+              thumbnail: img.thumbnail || null,
               tags: ["generated", "nano-banana"],
               category: "render",
               size: null

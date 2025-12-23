@@ -5,6 +5,8 @@ const API_BASE = "/api";
 // Generation APIs
 export interface GeneratedImage {
   url: string;
+  thumbnail?: string | null;
+  mimeType?: string;
   revisedPrompt?: string;
 }
 

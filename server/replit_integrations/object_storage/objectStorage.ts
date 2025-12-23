@@ -237,6 +237,45 @@ export class ObjectStorageService {
       requestedPermission: requestedPermission ?? ObjectPermission.READ,
     });
   }
+
+  // Uploads a base64 image directly to object storage and returns the object path.
+  async uploadBase64Image(base64Data: string, mimeType: string = "image/png"): Promise<string> {
+    const privateObjectDir = this.getPrivateObjectDir();
+    if (!privateObjectDir) {
+      throw new Error(
+        "PRIVATE_OBJECT_DIR not set. Create a bucket in 'Object Storage' " +
+          "tool and set PRIVATE_OBJECT_DIR env var."
+      );
+    }
+
+    const objectId = randomUUID();
+    const extension = mimeType.includes("jpeg") || mimeType.includes("jpg") ? "jpg" : "png";
+    const fullPath = `${privateObjectDir}/generated/${objectId}.${extension}`;
+
+    const { bucketName, objectName } = parseObjectPath(fullPath);
+    const bucket = objectStorageClient.bucket(bucketName);
+    const file = bucket.file(objectName);
+
+    // Convert base64 to buffer
+    const buffer = Buffer.from(base64Data, "base64");
+
+    // Upload the file
+    await file.save(buffer, {
+      contentType: mimeType,
+      metadata: {
+        cacheControl: "public, max-age=31536000",
+      },
+    });
+
+    // Set public ACL so the file can be accessed via /objects/ route
+    await setObjectAclPolicy(file, {
+      owner: "system",
+      visibility: "public",
+    });
+
+    // Return the normalized object path for serving via /objects/ route
+    return `/objects/generated/${objectId}.${extension}`;
+  }
 }
 
 function parseObjectPath(path: string): {
