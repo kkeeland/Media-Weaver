@@ -514,7 +514,7 @@ export async function registerRoutes(
       
       // Determine which model to use
       const use4KModel = is4KModelAvailable();
-      const modelName = use4KModel ? "gemini-3-pro-image" : "gemini-2.5-flash-image";
+      const modelName = use4KModel ? "gemini-3-pro-image-preview" : "gemini-2.5-flash-image";
       
       console.log(`Using ${modelName} for image generation (4K model available: ${use4KModel}, resolution: ${resolution})`);
 
@@ -580,15 +580,15 @@ export async function registerRoutes(
           contents.push({ role: "user", parts });
 
           const response = await directGoogleAI.models.generateContent({
-            model: "gemini-3-pro-image",
+            model: "gemini-3-pro-image-preview",
             contents,
             config: {
               responseModalities: [Modality.TEXT, Modality.IMAGE],
-              // @ts-ignore - imageConfig with resolution parameter for Gemini 3 Pro
+              // @ts-ignore - imageConfig with image_size parameter for Gemini 3 Pro Image (Nano Banana Pro)
               imageConfig: {
                 aspectRatio: aspectRatio,
-                // @ts-ignore - resolution parameter for true 4K/2K output
-                resolution: resolution.toLowerCase(),
+                // image_size uses uppercase K format: "1K", "2K", "4K"
+                image_size: resolution,
               },
             },
           });
