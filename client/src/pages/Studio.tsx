@@ -26,7 +26,10 @@ import {
   Check,
   History,
   RotateCcw,
-  Clock
+  Clock,
+  ChevronUp,
+  ChevronDown,
+  X
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
@@ -93,6 +96,7 @@ export default function Studio() {
   const [assetCategory, setAssetCategory] = useState<"render" | "company" | "product">("render");
   const [showSaveTemplateDialog, setShowSaveTemplateDialog] = useState(false);
   const [templateName, setTemplateName] = useState("");
+  const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
 
   const { data: assets = [], isLoading: isLoadingAssets } = useQuery({
     queryKey: ["/api/assets"],
@@ -245,6 +249,7 @@ export default function Studio() {
         const imageUrls = result.images.map(img => img.url);
         setGeneratedImages(imageUrls);
         setSelectedImage(imageUrls[0]);
+        setMobilePreviewOpen(true);
 
         for (const img of result.images) {
           try {
@@ -298,6 +303,7 @@ export default function Studio() {
     setAspectRatio(render.aspectRatio);
     setGeneratedImages(render.outputImages);
     setSelectedImage(render.outputImages[0] || null);
+    setMobilePreviewOpen(true);
     
     if (render.referenceImages?.length > 0) {
       setRefImages(render.referenceImages.map((url, i) => ({
@@ -663,8 +669,9 @@ export default function Studio() {
             </Tabs>
           </div>
 
-          <div className="flex-1 flex flex-col relative min-h-[300px] lg:min-h-0">
-            <div className="flex-1 flex items-center justify-center p-4 md:p-8 overflow-hidden">
+          {/* Desktop output preview - always visible */}
+          <div className="hidden lg:flex flex-1 flex-col relative">
+            <div className="flex-1 flex items-center justify-center p-8 overflow-hidden">
                <AnimatePresence mode="wait">
                  {selectedImage ? (
                    <motion.div
@@ -677,7 +684,7 @@ export default function Studio() {
                      <img 
                        src={selectedImage} 
                        alt="Generated" 
-                       className="max-h-[50vh] lg:max-h-[70vh] max-w-full rounded-xl shadow-2xl object-contain"
+                       className="max-h-[70vh] max-w-full rounded-xl shadow-2xl object-contain"
                        data-testid="img-selected-output"
                      />
                      <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
@@ -688,20 +695,20 @@ export default function Studio() {
                    </motion.div>
                  ) : (
                    <div className="text-center text-muted-foreground">
-                     <Wand2 className="w-12 h-12 md:w-16 md:h-16 mx-auto mb-4 opacity-20" />
-                     <p className="text-sm md:text-base">Ready to create. Enter a prompt to begin.</p>
+                     <Wand2 className="w-16 h-16 mx-auto mb-4 opacity-20" />
+                     <p className="text-base">Ready to create. Enter a prompt to begin.</p>
                    </div>
                  )}
                </AnimatePresence>
             </div>
 
             {generatedImages.length > 1 && (
-              <div className="border-t border-border bg-card/50 p-3 md:p-4">
-                <div className="flex gap-2 md:gap-3 justify-center flex-wrap">
+              <div className="border-t border-border bg-card/50 p-4">
+                <div className="flex gap-3 justify-center flex-wrap">
                   {generatedImages.map((img, i) => (
                     <button
                       key={i}
-                      className={`w-12 h-12 md:w-16 md:h-16 rounded-lg overflow-hidden border-2 transition-all ${
+                      className={`w-16 h-16 rounded-lg overflow-hidden border-2 transition-all ${
                         selectedImage === img ? 'border-primary ring-2 ring-primary/30' : 'border-white/10 opacity-70 hover:opacity-100'
                       }`}
                       onClick={() => setSelectedImage(img)}
@@ -714,6 +721,104 @@ export default function Studio() {
               </div>
             )}
           </div>
+
+          {/* Mobile slide-up preview panel */}
+          <AnimatePresence>
+            {mobilePreviewOpen && (
+              <motion.div
+                initial={{ y: "100%" }}
+                animate={{ y: 0 }}
+                exit={{ y: "100%" }}
+                transition={{ type: "spring", damping: 25, stiffness: 300 }}
+                className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-card border-t border-border rounded-t-2xl shadow-2xl"
+                style={{ maxHeight: "85vh" }}
+                data-testid="mobile-preview-panel"
+              >
+                {/* Handle bar and close button */}
+                <div className="flex items-center justify-between p-3 border-b border-border">
+                  <div className="flex items-center gap-2">
+                    <div className="w-10 h-1 bg-muted-foreground/30 rounded-full" />
+                    <span className="text-xs text-muted-foreground uppercase tracking-wider font-bold">Preview</span>
+                  </div>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    onClick={() => setMobilePreviewOpen(false)}
+                    data-testid="button-close-mobile-preview"
+                  >
+                    <X className="w-4 h-4" />
+                  </Button>
+                </div>
+
+                {/* Preview content */}
+                <div className="flex-1 flex items-center justify-center p-4 overflow-hidden" style={{ maxHeight: "calc(85vh - 120px)" }}>
+                  <AnimatePresence mode="wait">
+                    {selectedImage ? (
+                      <motion.div
+                        key={selectedImage}
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.95 }}
+                        className="relative max-h-full"
+                      >
+                        <img 
+                          src={selectedImage} 
+                          alt="Generated" 
+                          className="max-h-[50vh] max-w-full rounded-xl shadow-2xl object-contain"
+                          data-testid="img-mobile-selected-output"
+                        />
+                        <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
+                          <Button size="icon" variant="secondary" className="rounded-full h-8 w-8 shadow-lg" data-testid="button-download-mobile">
+                            <Download className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </motion.div>
+                    ) : (
+                      <div className="text-center text-muted-foreground">
+                        <Wand2 className="w-12 h-12 mx-auto mb-4 opacity-20" />
+                        <p className="text-sm">No image generated yet</p>
+                      </div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* Variations selector */}
+                {generatedImages.length > 1 && (
+                  <div className="border-t border-border bg-card/50 p-3">
+                    <div className="flex gap-2 justify-center flex-wrap">
+                      {generatedImages.map((img, i) => (
+                        <button
+                          key={i}
+                          className={`w-12 h-12 rounded-lg overflow-hidden border-2 transition-all ${
+                            selectedImage === img ? 'border-primary ring-2 ring-primary/30' : 'border-white/10 opacity-70 hover:opacity-100'
+                          }`}
+                          onClick={() => setSelectedImage(img)}
+                          data-testid={`button-mobile-variation-${i}`}
+                        >
+                          <img src={img} className="w-full h-full object-cover" alt={`Variation ${i + 1}`} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Mobile preview toggle button - shows when panel is closed and there's an image */}
+          {!mobilePreviewOpen && selectedImage && (
+            <motion.button
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="lg:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 bg-primary text-primary-foreground px-4 py-2 rounded-full shadow-lg flex items-center gap-2"
+              onClick={() => setMobilePreviewOpen(true)}
+              data-testid="button-open-mobile-preview"
+            >
+              <ChevronUp className="w-4 h-4" />
+              <span className="text-sm font-medium">View Result</span>
+            </motion.button>
+          )}
 
           <div className="hidden lg:flex w-72 border-l border-border bg-card/30 flex-col">
             <div className="h-12 border-b border-border flex items-center px-4 gap-2">
