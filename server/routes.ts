@@ -19,11 +19,11 @@ export async function registerRoutes(
   app.get("/api/assets", async (req, res) => {
     try {
       const assets = await storage.getAssets();
-      // Strip large base64 data for faster loading - use thumbnails in grid
+      // Strip large base64 data for faster loading - only if thumbnail exists
       const optimizedAssets = assets.map(asset => ({
         ...asset,
-        // Keep thumbnail but strip full-res base64 URL for listing
-        url: asset.url.startsWith('data:') ? '[base64-stripped]' : asset.url,
+        // Only strip base64 URL if thumbnail exists, otherwise keep URL for display
+        url: (asset.url.startsWith('data:') && asset.thumbnail) ? '[base64-stripped]' : asset.url,
       }));
       res.json(optimizedAssets);
     } catch (error) {
