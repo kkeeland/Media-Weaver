@@ -232,6 +232,7 @@ export default function Studio() {
     
     try {
       const referenceBase64 = refImages.map(img => img.url);
+      console.log(`[Studio] Generating with ${refImages.length} reference images:`, refImages.map(img => ({ id: img.id, urlPreview: img.url.substring(0, 50) })));
       const result = await generateImages({
         prompt,
         n: variationCount,

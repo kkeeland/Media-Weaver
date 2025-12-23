@@ -550,7 +550,11 @@ export async function registerRoutes(
         ? `${requestedRefCount - processedRefCount} of ${requestedRefCount} reference images could not be processed.`
         : null;
       
-      console.log(`Processing ${generateCount} images with ${processedRefCount}/${requestedRefCount} reference images`);
+      console.log(`[Image Gen] Request received with ${requestedRefCount} reference images`);
+      if (requestedRefCount > 0) {
+        console.log(`[Image Gen] Reference URLs (first 100 chars each):`, referenceImages.map((url: string) => url.substring(0, 100)));
+      }
+      console.log(`[Image Gen] Processing ${generateCount} images with ${processedRefCount}/${requestedRefCount} processed references`);
 
       // Build prompt with reference instruction if needed
       const referenceInstruction = processedReferences.length > 0 
