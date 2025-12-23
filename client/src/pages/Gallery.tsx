@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Layout } from "@/components/layout/Layout";
 import { getRenders, deleteRender, getFeedbackForRender, createFeedback } from "@/lib/api";
+import { normalizeImageUrl } from "@/lib/imageUtils";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -264,9 +265,14 @@ export default function Gallery() {
                   <div className="aspect-square">
                     {render.outputImages[0] ? (
                       <img
-                        src={render.outputImages[0]}
+                        src={normalizeImageUrl(render.outputImages[0])}
                         alt={render.prompt}
                         className="w-full h-full object-cover"
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          target.style.display = 'none';
+                          target.parentElement?.classList.add('bg-muted/20', 'flex', 'items-center', 'justify-center');
+                        }}
                       />
                     ) : (
                       <div className="w-full h-full bg-muted/20 flex items-center justify-center">
@@ -312,7 +318,16 @@ export default function Gallery() {
                             feedbackImageIndex === i ? 'border-primary ring-2 ring-primary/30' : 'border-white/10'
                           } group`}
                         >
-                          <img src={url} alt="" className="w-full h-full object-cover" />
+                          <img 
+                            src={normalizeImageUrl(url)} 
+                            alt="" 
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              const target = e.target as HTMLImageElement;
+                              target.style.display = 'none';
+                              target.parentElement?.classList.add('bg-muted/20', 'flex', 'items-center', 'justify-center');
+                            }}
+                          />
                           <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2">
                             <Button 
                               size="icon" 

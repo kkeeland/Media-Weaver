@@ -48,7 +48,8 @@ export const queryClient = new QueryClient({
       queryFn: getQueryFn({ on401: "throw" }),
       refetchInterval: false,
       refetchOnWindowFocus: true,
-      staleTime: 5000,
+      refetchOnMount: "always",
+      staleTime: 0,
       retry: false,
     },
     mutations: {

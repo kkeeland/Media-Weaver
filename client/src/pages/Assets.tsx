@@ -2,6 +2,7 @@ import { Layout } from "@/components/layout/Layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { getDisplayImageUrl } from "@/lib/imageUtils";
 import { 
   Search, 
   Upload, 
@@ -12,7 +13,8 @@ import {
   Loader2,
   Image,
   Building2,
-  Package
+  Package,
+  AlertCircle
 } from "lucide-react";
 import { useState, useRef } from "react";
 import {
@@ -276,10 +278,18 @@ export default function Assets() {
               filteredAssets.map((asset) => (
                 <div key={asset.id} className="group relative aspect-square rounded-xl overflow-hidden bg-card border border-white/10 hover:border-primary/50 transition-all" data-testid={`card-asset-${asset.id}`}>
                   <img 
-                    src={asset.thumbnail || asset.url} 
+                    src={getDisplayImageUrl(asset.thumbnail, asset.url)} 
                     alt={asset.title}
                     loading="lazy"
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    onError={(e) => {
+                      const target = e.target as HTMLImageElement;
+                      target.style.display = 'none';
+                      const fallback = document.createElement('div');
+                      fallback.className = 'w-full h-full bg-muted/20 flex items-center justify-center';
+                      fallback.innerHTML = '<span class="text-muted-foreground text-xs">Failed to load</span>';
+                      target.parentElement?.appendChild(fallback);
+                    }}
                   />
                   
                   <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3">
