@@ -546,6 +546,16 @@ export async function registerRoutes(
 
       const requestedRefCount = referenceImages.length;
       const processedRefCount = processedReferences.length;
+      
+      // Detect invalid reference URLs (like [base64-stripped] placeholders)
+      const invalidRefs = referenceImages.filter((url: string) => 
+        !url.startsWith('data:') && !url.startsWith('/objects/')
+      );
+      if (invalidRefs.length > 0) {
+        console.warn(`[Image Gen] WARNING: ${invalidRefs.length} invalid reference URL(s) detected:`, 
+          invalidRefs.map((url: string) => url.substring(0, 50)));
+      }
+      
       const refWarning = requestedRefCount > 0 && processedRefCount < requestedRefCount 
         ? `${requestedRefCount - processedRefCount} of ${requestedRefCount} reference images could not be processed.`
         : null;
@@ -610,11 +620,11 @@ ${prompt}
             contents,
             config: {
               responseModalities: [Modality.TEXT, Modality.IMAGE],
-              // @ts-ignore - imageConfig with image_size parameter for Gemini 3 Pro Image (Nano Banana Pro)
+              // @ts-ignore - imageConfig with imageSize parameter for Gemini 3 Pro Image (Nano Banana Pro)
               imageConfig: {
                 aspectRatio: aspectRatio,
-                // image_size uses uppercase K format: "1K", "2K", "4K"
-                image_size: resolution,
+                // imageSize uses uppercase K format: "1K", "2K", "4K"
+                imageSize: resolution,
               },
             },
           });

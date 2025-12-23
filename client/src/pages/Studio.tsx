@@ -129,7 +129,24 @@ export default function Studio() {
 
   const handleAddFromAssets = () => {
     const selected = categoryAssets.filter(a => selectedAssetIds.has(a.id));
-    const newRefs = selected.map(a => ({
+    // Filter out assets with stripped/invalid URLs - only accept /objects/ URLs or data: URLs
+    const validSelected = selected.filter(a => {
+      const isValid = a.url.startsWith('/objects/') || a.url.startsWith('data:');
+      if (!isValid) {
+        console.warn(`[Studio] Skipping asset ${a.id} with invalid URL: ${a.url.substring(0, 50)}`);
+      }
+      return isValid;
+    });
+    
+    if (validSelected.length < selected.length) {
+      toast({
+        title: "Some assets unavailable",
+        description: `${selected.length - validSelected.length} asset(s) couldn't be added as references (missing source data).`,
+        variant: "default"
+      });
+    }
+    
+    const newRefs = validSelected.map(a => ({
       id: `asset-${a.id}`,
       url: a.url,
       name: a.title
@@ -332,13 +349,31 @@ export default function Studio() {
       setMobilePreviewOpen(true);
       
       if (fullRender.referenceImages?.length > 0) {
-        const newRefImages = fullRender.referenceImages.map((url: string, i: number) => ({
+        // Filter out invalid URLs (like [base64-stripped] placeholders)
+        const validUrls = fullRender.referenceImages.filter((url: string) => 
+          url.startsWith('/objects/') || url.startsWith('data:')
+        );
+        const invalidCount = fullRender.referenceImages.length - validUrls.length;
+        
+        if (invalidCount > 0) {
+          console.warn(`[Studio] Skipping ${invalidCount} invalid reference URLs from loaded render`);
+        }
+        
+        const newRefImages = validUrls.map((url: string, i: number) => ({
           id: `loaded-${i}`,
           url,
           name: `Reference ${i + 1}`
         }));
         console.log(`[Studio] Setting refImages:`, newRefImages.map((img: any) => ({ id: img.id, urlPreview: img.url.substring(0, 50) })));
         setRefImages(newRefImages);
+        
+        if (invalidCount > 0 && validUrls.length === 0) {
+          toast({
+            title: "Reference images unavailable",
+            description: "The original reference images for this render are no longer available.",
+            variant: "default"
+          });
+        }
       } else {
         console.log(`[Studio] No reference images in loaded render`);
         setRefImages([]);
