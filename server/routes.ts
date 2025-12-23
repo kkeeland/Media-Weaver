@@ -1,14 +1,22 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertAssetSchema, insertProjectSchema, insertIntegrationConfigSchema, insertRenderSchema, insertFeedbackSchema, insertPromptTemplateSchema } from "@shared/schema";
+import { insertAssetSchema, insertProjectSchema, insertIntegrationConfigSchema, insertRenderSchema, insertFeedbackSchema, insertPromptTemplateSchema, insertCreativePromptSchema } from "@shared/schema";
 import { ai, generateImage } from "./replit_integrations/image";
-import { Modality } from "@google/genai";
+import { Modality, GoogleGenAI } from "@google/genai";
 import { textToSpeech, getVoices, testElevenLabsConnection } from "./services/elevenlabs";
 import { createBlotatoPost, getBlotatoNetworks, testBlotatoConnection } from "./services/blotato";
 import { generateVideo, checkVideoStatus, testVeoConnection } from "./services/veo";
 import { registerObjectStorageRoutes, ObjectStorageService } from "./replit_integrations/object_storage";
 import { generateThumbnail, generatePreview } from "./utils/thumbnail";
+
+const textAi = new GoogleGenAI({
+  apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+  httpOptions: {
+    apiVersion: "",
+    baseUrl: process.env.AI_INTEGRATIONS_GEMINI_BASE_URL,
+  },
+});
 
 export async function registerRoutes(
   httpServer: Server,
@@ -892,6 +900,102 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Migration error:", error);
       res.status(500).json({ error: "Migration failed" });
+    }
+  });
+
+  // Creative Prompts API
+  app.get("/api/creative-prompts", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 10;
+      const prompts = await storage.getCreativePrompts(limit);
+      res.json(prompts);
+    } catch (error) {
+      console.error("Error fetching creative prompts:", error);
+      res.status(500).json({ error: "Failed to fetch creative prompts" });
+    }
+  });
+
+  app.get("/api/creative-prompts/fresh", async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 5;
+      const prompts = await storage.getUnusedCreativePrompts(limit);
+      res.json(prompts);
+    } catch (error) {
+      console.error("Error fetching fresh creative prompts:", error);
+      res.status(500).json({ error: "Failed to fetch fresh creative prompts" });
+    }
+  });
+
+  app.post("/api/creative-prompts/generate", async (req, res) => {
+    try {
+      const { category = "general", count = 5 } = req.body;
+      
+      const categories: Record<string, string> = {
+        general: "creative and artistic",
+        portrait: "portrait and character-focused",
+        landscape: "nature and landscape",
+        abstract: "abstract and conceptual",
+        product: "product and commercial",
+        fantasy: "fantasy and sci-fi",
+        vintage: "vintage and retro",
+        minimalist: "minimalist and clean"
+      };
+      
+      const categoryDesc = categories[category] || categories.general;
+      
+      const systemPrompt = `You are a creative director helping artists generate unique image prompts. Generate ${count} diverse, inspiring prompts for ${categoryDesc} AI image generation. Each prompt should be detailed enough to create a compelling image (50-150 words), include artistic style suggestions, lighting, mood, and composition hints. Return ONLY a JSON array of objects with "prompt" and "theme" fields. Example: [{"prompt": "A serene Japanese garden...", "theme": "Tranquility"}]`;
+      
+      const response = await textAi.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents: systemPrompt,
+      });
+      
+      const text = response.text || "";
+      const jsonMatch = text.match(/\[[\s\S]*\]/);
+      
+      if (!jsonMatch) {
+        throw new Error("Failed to parse AI response");
+      }
+      
+      const generatedPrompts = JSON.parse(jsonMatch[0]) as Array<{ prompt: string; theme: string }>;
+      
+      const savedPrompts = [];
+      for (const p of generatedPrompts) {
+        const saved = await storage.createCreativePrompt({
+          prompt: p.prompt,
+          category,
+          theme: p.theme,
+          used: false,
+        });
+        savedPrompts.push(saved);
+      }
+      
+      res.json(savedPrompts);
+    } catch (error) {
+      console.error("Error generating creative prompts:", error);
+      res.status(500).json({ error: "Failed to generate creative prompts" });
+    }
+  });
+
+  app.post("/api/creative-prompts/:id/use", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const prompt = await storage.markCreativePromptUsed(id);
+      res.json(prompt);
+    } catch (error) {
+      console.error("Error marking prompt as used:", error);
+      res.status(500).json({ error: "Failed to mark prompt as used" });
+    }
+  });
+
+  app.delete("/api/creative-prompts/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteCreativePrompt(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting creative prompt:", error);
+      res.status(500).json({ error: "Failed to delete creative prompt" });
     }
   });
 
