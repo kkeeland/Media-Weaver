@@ -45,19 +45,44 @@ export default function Assets() {
 
   const deleteMutation = useMutation({
     mutationFn: deleteAsset,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/assets"] });
-      toast({
-        title: "Asset deleted",
-        description: "The asset has been removed successfully.",
-      });
+    onMutate: async (assetId) => {
+      // Cancel any outgoing refetches
+      await queryClient.cancelQueries({ queryKey: ["/api/assets"] });
+      
+      // Snapshot the previous value
+      const previousAssets = queryClient.getQueryData(["/api/assets"]);
+      
+      // Optimistically remove the asset from the list
+      if (previousAssets) {
+        queryClient.setQueryData(
+          ["/api/assets"],
+          (previousAssets as any[]).filter(a => a.id !== assetId)
+        );
+      }
+      
+      toast({ title: "Deleting..." });
+      
+      return { previousAssets };
     },
-    onError: () => {
+    onError: (err, assetId, context) => {
+      // Rollback on error
+      if (context?.previousAssets) {
+        queryClient.setQueryData(["/api/assets"], context.previousAssets);
+      }
       toast({
         title: "Error",
         description: "Failed to delete asset.",
         variant: "destructive",
       });
+    },
+    onSuccess: () => {
+      toast({
+        title: "Asset deleted",
+        description: "The asset has been removed successfully.",
+      });
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/assets"] });
     },
   });
 
@@ -271,8 +296,10 @@ export default function Assets() {
             </div>
 
             {isLoading ? (
-              Array(4).fill(0).map((_, i) => (
-                <div key={i} className="aspect-square rounded-xl bg-muted/20 animate-pulse" />
+              Array(11).fill(0).map((_, i) => (
+                <div key={i} className="aspect-square rounded-xl bg-muted/20 animate-pulse flex items-center justify-center">
+                  <Loader2 className="w-6 h-6 text-muted-foreground/30 animate-spin" />
+                </div>
               ))
             ) : (
               filteredAssets.map((asset) => (
@@ -308,11 +335,19 @@ export default function Assets() {
                             <ExternalLink className="w-4 h-4 mr-2" /> Open Details
                           </DropdownMenuItem>
                           <DropdownMenuItem 
-                            onClick={() => {
-                              const link = document.createElement("a");
-                              link.href = asset.url;
-                              link.download = asset.title;
-                              link.click();
+                            onClick={async () => {
+                              try {
+                                // Fetch full asset data for download
+                                const res = await fetch(`/api/assets/${asset.id}`);
+                                if (!res.ok) throw new Error("Failed to fetch asset");
+                                const fullAsset = await res.json();
+                                const link = document.createElement("a");
+                                link.href = fullAsset.url;
+                                link.download = asset.title;
+                                link.click();
+                              } catch (err) {
+                                toast({ title: "Download failed", variant: "destructive" });
+                              }
                             }}
                             data-testid={`menu-download-${asset.id}`}
                           >

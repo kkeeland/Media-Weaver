@@ -19,9 +19,29 @@ export async function registerRoutes(
   app.get("/api/assets", async (req, res) => {
     try {
       const assets = await storage.getAssets();
-      res.json(assets);
+      // Strip large base64 data for faster loading - use thumbnails in grid
+      const optimizedAssets = assets.map(asset => ({
+        ...asset,
+        // Keep thumbnail but strip full-res base64 URL for listing
+        url: asset.url.startsWith('data:') ? '[base64-stripped]' : asset.url,
+      }));
+      res.json(optimizedAssets);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch assets" });
+    }
+  });
+  
+  // Get single asset with full data (for downloads)
+  app.get("/api/assets/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const asset = await storage.getAsset(id);
+      if (!asset) {
+        return res.status(404).json({ error: "Asset not found" });
+      }
+      res.json(asset);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch asset" });
     }
   });
   
@@ -50,6 +70,31 @@ export async function registerRoutes(
       res.status(204).send();
     } catch (error) {
       res.status(500).json({ error: "Failed to delete asset" });
+    }
+  });
+  
+  // Backfill better thumbnails for existing assets
+  app.post("/api/assets/backfill-thumbnails", async (req, res) => {
+    try {
+      const assets = await storage.getAssets();
+      let updated = 0;
+      
+      for (const asset of assets) {
+        if (asset.type === "image" && asset.url.startsWith('data:')) {
+          // Regenerate thumbnail with better quality
+          const thumbnail = await generateThumbnail(asset.url);
+          if (thumbnail) {
+            await storage.updateAsset(asset.id, { thumbnail });
+            updated++;
+            console.log(`Backfilled asset ${asset.id} with better thumbnail`);
+          }
+        }
+      }
+      
+      res.json({ message: `Updated ${updated} assets with better thumbnails` });
+    } catch (error) {
+      console.error("Asset backfill error:", error);
+      res.status(500).json({ error: "Failed to backfill asset thumbnails" });
     }
   });
   
