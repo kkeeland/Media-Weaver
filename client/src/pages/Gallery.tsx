@@ -126,7 +126,10 @@ export default function Gallery() {
   };
 
   const handleDownloadAll = (render: Render) => {
-    render.outputImages.forEach((url, i) => {
+    // Use full render data if available for full-resolution downloads
+    const imagesToDownload = (fullRenderData?.outputImages || render.outputImages)
+      .filter(url => !url.startsWith('[base64'));
+    imagesToDownload.forEach((url, i) => {
       setTimeout(() => handleDownload(url, i), i * 200);
     });
   };
@@ -315,68 +318,79 @@ export default function Gallery() {
               {selectedRender && (
                 <div className="space-y-4 md:space-y-6">
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
-                    {(fullRenderData?.outputImages || selectedRender.outputImages).filter(url => !url.startsWith('[base64')).map((url, i) => {
-                      const existingFeedback = getImageFeedback(i);
-                      return (
-                        <div 
-                          key={i} 
-                          className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all ${
-                            feedbackImageIndex === i ? 'border-primary ring-2 ring-primary/30' : 'border-white/10'
-                          } group`}
-                        >
-                          <img 
-                            src={normalizeImageUrl(url)} 
-                            alt="" 
-                            loading="lazy"
-                            className="w-full h-full object-cover transition-opacity duration-300"
-                            onLoad={(e) => {
-                              const target = e.target as HTMLImageElement;
-                              target.style.opacity = '1';
-                            }}
-                            onError={(e) => {
-                              const target = e.target as HTMLImageElement;
-                              target.style.display = 'none';
-                            }}
-                            style={{ opacity: 0 }}
-                          />
-                          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2">
-                            <Button 
-                              size="icon" 
-                              variant="ghost" 
-                              className="text-white hover:bg-white/20"
-                              onClick={(e) => { e.stopPropagation(); handleDownload(url, i); }}
-                            >
-                              <Download className="w-5 h-5" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant={feedbackImageIndex === i ? "default" : "outline"}
-                              className="text-xs"
-                              onClick={(e) => { 
-                                e.stopPropagation(); 
-                                setFeedbackImageIndex(feedbackImageIndex === i ? null : i);
-                                if (existingFeedback) {
-                                  setFeedbackRating(existingFeedback.rating);
-                                  setFeedbackSuggestion(existingFeedback.suggestion || "");
-                                } else {
-                                  setFeedbackRating(0);
-                                  setFeedbackSuggestion("");
-                                }
+                    {(() => {
+                      // Always iterate over output images to ensure all images are shown
+                      const outputImages = (fullRenderData?.outputImages || selectedRender.outputImages).filter(url => !url.startsWith('[base64'));
+                      // Preview images for display (may be shorter than output images)
+                      const previewImages = fullRenderData?.previewImages || [];
+                      
+                      return outputImages.map((outputUrl, i) => {
+                        const existingFeedback = getImageFeedback(i);
+                        // Use preview if available at this index, otherwise fall back to output
+                        const displayUrl = previewImages[i] || outputUrl;
+                        const downloadUrl = outputUrl;
+                        return (
+                          <div 
+                            key={i} 
+                            className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all ${
+                              feedbackImageIndex === i ? 'border-primary ring-2 ring-primary/30' : 'border-white/10'
+                            } group`}
+                          >
+                            <img 
+                              src={normalizeImageUrl(displayUrl)} 
+                              alt="" 
+                              loading="lazy"
+                              className="w-full h-full object-cover transition-opacity duration-300"
+                              onLoad={(e) => {
+                                const target = e.target as HTMLImageElement;
+                                target.style.opacity = '1';
                               }}
-                              data-testid={`button-rate-image-${i}`}
-                            >
-                              <MessageSquare className="w-3 h-3 mr-1" /> Rate
-                            </Button>
-                          </div>
-                          {existingFeedback && (
-                            <div className="absolute top-2 left-2 bg-black/70 rounded px-2 py-1 flex items-center gap-1">
-                              <Star className="w-3 h-3 fill-yellow-400 text-yellow-400" />
-                              <span className="text-xs text-white">{existingFeedback.rating}</span>
+                              onError={(e) => {
+                                const target = e.target as HTMLImageElement;
+                                target.style.display = 'none';
+                              }}
+                              style={{ opacity: 0 }}
+                            />
+                            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2">
+                              <Button 
+                                size="icon" 
+                                variant="ghost" 
+                                className="text-white hover:bg-white/20"
+                                onClick={(e) => { e.stopPropagation(); handleDownload(downloadUrl, i); }}
+                                data-testid={`button-download-image-${i}`}
+                              >
+                                <Download className="w-5 h-5" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant={feedbackImageIndex === i ? "default" : "outline"}
+                                className="text-xs"
+                                onClick={(e) => { 
+                                  e.stopPropagation(); 
+                                  setFeedbackImageIndex(feedbackImageIndex === i ? null : i);
+                                  if (existingFeedback) {
+                                    setFeedbackRating(existingFeedback.rating);
+                                    setFeedbackSuggestion(existingFeedback.suggestion || "");
+                                  } else {
+                                    setFeedbackRating(0);
+                                    setFeedbackSuggestion("");
+                                  }
+                                }}
+                                data-testid={`button-rate-image-${i}`}
+                              >
+                                <MessageSquare className="w-3 h-3 mr-1" /> Rate
+                              </Button>
                             </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                            {existingFeedback && (
+                              <div className="absolute top-2 left-2 bg-black/70 rounded px-2 py-1 flex items-center gap-1">
+                                <Star className="w-3 h-3 fill-yellow-400 text-yellow-400" />
+                                <span className="text-xs text-white">{existingFeedback.rating}</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      });
+                    })()}
                   </div>
 
                   {feedbackImageIndex !== null && (
