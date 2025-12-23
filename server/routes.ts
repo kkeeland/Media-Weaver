@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertAssetSchema, insertProjectSchema, insertIntegrationConfigSchema, insertRenderSchema, insertFeedbackSchema, insertPromptTemplateSchema, insertCreativePromptSchema } from "@shared/schema";
-import { ai, generateImage } from "./replit_integrations/image";
+import { ai, generateImage, generateImageWithResolution, is4KModelAvailable, directGoogleAI } from "./replit_integrations/image";
 import { Modality, GoogleGenAI } from "@google/genai";
 import { textToSpeech, getVoices, testElevenLabsConnection } from "./services/elevenlabs";
 import { createBlotatoPost, getBlotatoNetworks, testBlotatoConnection } from "./services/blotato";
@@ -499,7 +499,7 @@ export async function registerRoutes(
   // Create object storage service instance for file uploads
   const objectStorageService = new ObjectStorageService();
 
-  // Image Generation API (Gemini Nano Banana via Replit AI Integrations)
+  // Image Generation API - Gemini 3 Pro Image (Nano Banana Pro) with true 4K resolution
   
   app.post("/api/generate/images", async (req, res) => {
     try {
@@ -512,32 +512,16 @@ export async function registerRoutes(
       const images: { url: string; thumbnail?: string | null; base64?: string; mimeType?: string }[] = [];
       const generateCount = Math.min(n, 4);
       
-      // Build enhanced prompt with quality and aspect ratio instructions
-      // Note: Gemini 2.5 Flash Image doesn't support explicit resolution settings,
-      // so we use comprehensive prompt engineering for quality improvement
-      let qualityInstruction = "";
-      if (resolution === "4K") {
-        qualityInstruction = " [IMPORTANT: Generate this as an ultra high resolution image with maximum detail. Use 4K quality (3840x2160 equivalent), extremely sharp focus, professional-grade clarity, intricate details, photorealistic textures, no compression artifacts, suitable for large format printing.]";
-      } else if (resolution === "2K") {
-        qualityInstruction = " [Generate this as a high resolution image with excellent detail. Use 2K quality (2560x1440 equivalent), sharp focus, professional quality, clear details throughout.]";
-      }
+      // Determine which model to use
+      const use4KModel = is4KModelAvailable();
+      const modelName = use4KModel ? "gemini-3-pro-image" : "gemini-2.5-flash-image";
       
-      const aspectInstruction = aspectRatio !== "1:1" 
-        ? ` Generate this image in ${aspectRatio} aspect ratio.` 
-        : "";
-      
-      // For reference images, add explicit instruction to use them
-      const referenceInstruction = referenceImages.length > 0 
-        ? " [IMPORTANT: Use the provided reference images as visual guides. Match the style, colors, composition, and key elements from the reference images while creating the new image based on the text description.]" 
-        : "";
-      
-      const enhancedPrompt = prompt + qualityInstruction + aspectInstruction + referenceInstruction;
+      console.log(`Using ${modelName} for image generation (4K model available: ${use4KModel}, resolution: ${resolution})`);
 
       // Pre-process reference images to convert any URLs to base64
       const processedReferences: { mimeType: string; data: string }[] = [];
       for (const refImage of referenceImages.slice(0, 10)) {
         if (refImage.startsWith('data:')) {
-          // Already base64 data URL
           const matches = refImage.match(/^data:([^;]+);base64,(.+)$/);
           if (matches) {
             processedReferences.push({
@@ -546,7 +530,6 @@ export async function registerRoutes(
             });
           }
         } else if (refImage.startsWith('/objects/')) {
-          // Object storage URL - need to fetch and convert to base64
           try {
             const result = await objectStorageService.getObjectAsBase64(refImage);
             if (result) {
@@ -569,11 +552,22 @@ export async function registerRoutes(
       
       console.log(`Processing ${generateCount} images with ${processedRefCount}/${requestedRefCount} reference images`);
 
+      // Build prompt with reference instruction if needed
+      const referenceInstruction = processedReferences.length > 0 
+        ? " [IMPORTANT: Use the provided reference images as visual guides. Match the style, colors, composition, and key elements from the reference images while creating the new image based on the text description.]" 
+        : "";
+      
+      const enhancedPrompt = prompt + referenceInstruction;
+
       for (let i = 0; i < generateCount; i++) {
-        const contents: any[] = [];
-        
-        if (processedReferences.length > 0) {
+        let base64Data: string | null = null;
+        let mimeType = "image/png";
+
+        if (use4KModel && directGoogleAI) {
+          // Use Gemini 3 Pro Image with true resolution parameter
+          const contents: any[] = [];
           const parts: any[] = [];
+          
           for (const ref of processedReferences) {
             parts.push({
               inlineData: {
@@ -584,35 +578,89 @@ export async function registerRoutes(
           }
           parts.push({ text: enhancedPrompt });
           contents.push({ role: "user", parts });
+
+          const response = await directGoogleAI.models.generateContent({
+            model: "gemini-3-pro-image",
+            contents,
+            config: {
+              responseModalities: [Modality.TEXT, Modality.IMAGE],
+              // @ts-ignore - imageConfig with resolution parameter for Gemini 3 Pro
+              imageConfig: {
+                aspectRatio: aspectRatio,
+                // @ts-ignore - resolution parameter for true 4K/2K output
+                resolution: resolution.toLowerCase(),
+              },
+            },
+          });
+
+          const candidate = response.candidates?.[0];
+          const imagePart = candidate?.content?.parts?.find(
+            (part: any) => part.inlineData
+          );
+
+          if (imagePart?.inlineData?.data) {
+            mimeType = imagePart.inlineData.mimeType || "image/png";
+            base64Data = imagePart.inlineData.data;
+          }
         } else {
-          contents.push({ role: "user", parts: [{ text: enhancedPrompt }] });
+          // Fallback to Replit's gemini-2.5-flash-image (prompt engineering for quality)
+          let qualityInstruction = "";
+          if (resolution === "4K") {
+            qualityInstruction = " [IMPORTANT: Generate this as an ultra high resolution image with maximum detail, extremely sharp focus, professional-grade clarity, intricate details, photorealistic textures.]";
+          } else if (resolution === "2K") {
+            qualityInstruction = " [Generate this as a high resolution image with excellent detail, sharp focus, professional quality.]";
+          }
+          
+          const aspectInstruction = aspectRatio !== "1:1" 
+            ? ` Generate this image in ${aspectRatio} aspect ratio.` 
+            : "";
+          
+          const fallbackPrompt = enhancedPrompt + qualityInstruction + aspectInstruction;
+          
+          const contents: any[] = [];
+          if (processedReferences.length > 0) {
+            const parts: any[] = [];
+            for (const ref of processedReferences) {
+              parts.push({
+                inlineData: {
+                  mimeType: ref.mimeType,
+                  data: ref.data
+                }
+              });
+            }
+            parts.push({ text: fallbackPrompt });
+            contents.push({ role: "user", parts });
+          } else {
+            contents.push({ role: "user", parts: [{ text: fallbackPrompt }] });
+          }
+
+          const response = await ai.models.generateContent({
+            model: "gemini-2.5-flash-image",
+            contents,
+            config: {
+              responseModalities: [Modality.TEXT, Modality.IMAGE],
+              // @ts-ignore - imageConfig for aspect ratio control
+              imageConfig: {
+                aspectRatio: aspectRatio,
+              },
+            },
+          });
+
+          const candidate = response.candidates?.[0];
+          const imagePart = candidate?.content?.parts?.find(
+            (part: any) => part.inlineData
+          );
+
+          if (imagePart?.inlineData?.data) {
+            mimeType = imagePart.inlineData.mimeType || "image/png";
+            base64Data = imagePart.inlineData.data;
+          }
         }
 
-        const response = await ai.models.generateContent({
-          model: "gemini-2.5-flash-image",
-          contents,
-          config: {
-            responseModalities: [Modality.TEXT, Modality.IMAGE],
-            // @ts-ignore - imageConfig for aspect ratio control
-            imageConfig: {
-              aspectRatio: aspectRatio,
-            },
-          },
-        });
-
-        const candidate = response.candidates?.[0];
-        const imagePart = candidate?.content?.parts?.find(
-          (part: any) => part.inlineData
-        );
-
-        if (imagePart?.inlineData?.data) {
-          const mimeType = imagePart.inlineData.mimeType || "image/png";
-          const base64Data = imagePart.inlineData.data;
-          
-          // Upload to object storage instead of returning base64
+        if (base64Data) {
+          // Upload to object storage
           try {
             const objectPath = await objectStorageService.uploadBase64Image(base64Data, mimeType);
-            // Generate thumbnail from base64 data
             const thumbnailDataUrl = await generateThumbnail(`data:${mimeType};base64,${base64Data}`);
             images.push({
               url: objectPath,
@@ -621,7 +669,6 @@ export async function registerRoutes(
             });
           } catch (uploadError) {
             console.error("Failed to upload to object storage, falling back to base64:", uploadError);
-            // Fallback to base64 data URL if object storage fails
             const thumbnailDataUrl = await generateThumbnail(`data:${mimeType};base64,${base64Data}`);
             images.push({
               url: `data:${mimeType};base64,${base64Data}`,
@@ -636,7 +683,9 @@ export async function registerRoutes(
         images, 
         refProcessed: processedRefCount,
         refRequested: requestedRefCount,
-        warning: refWarning
+        warning: refWarning,
+        model: use4KModel ? "gemini-3-pro-image" : "gemini-2.5-flash-image",
+        resolution: resolution
       });
     } catch (error) {
       console.error("Image generation error:", error);

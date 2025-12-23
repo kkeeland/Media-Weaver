@@ -1,3 +1,3 @@
 export { registerImageRoutes } from "./routes";
-export { ai, generateImage } from "./client";
+export { ai, generateImage, generateImageWithResolution, is4KModelAvailable, directGoogleAI } from "./client";
 
