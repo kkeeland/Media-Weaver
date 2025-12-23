@@ -320,6 +320,11 @@ export default function Studio() {
       const { getRender } = await import("@/lib/api");
       const fullRender = await getRender(render.id);
       
+      console.log(`[Studio] Loading render ${render.id}:`, {
+        refImagesInRender: fullRender.referenceImages?.length || 0,
+        refImageUrls: fullRender.referenceImages?.map((url: string) => url.substring(0, 50))
+      });
+      
       setPrompt(fullRender.prompt);
       setAspectRatio(fullRender.aspectRatio);
       setGeneratedImages(fullRender.outputImages);
@@ -327,12 +332,15 @@ export default function Studio() {
       setMobilePreviewOpen(true);
       
       if (fullRender.referenceImages?.length > 0) {
-        setRefImages(fullRender.referenceImages.map((url, i) => ({
+        const newRefImages = fullRender.referenceImages.map((url: string, i: number) => ({
           id: `loaded-${i}`,
           url,
           name: `Reference ${i + 1}`
-        })));
+        }));
+        console.log(`[Studio] Setting refImages:`, newRefImages.map((img: any) => ({ id: img.id, urlPreview: img.url.substring(0, 50) })));
+        setRefImages(newRefImages);
       } else {
+        console.log(`[Studio] No reference images in loaded render`);
         setRefImages([]);
       }
       
