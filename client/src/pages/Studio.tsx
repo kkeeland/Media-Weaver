@@ -313,33 +313,45 @@ export default function Studio() {
     }
   };
 
-  const handleLoadRender = (render: Render) => {
-    setPrompt(render.prompt);
-    setAspectRatio(render.aspectRatio);
-    setGeneratedImages(render.outputImages);
-    setSelectedImage(render.outputImages[0] || null);
-    setMobilePreviewOpen(true);
-    
-    if (render.referenceImages?.length > 0) {
-      setRefImages(render.referenceImages.map((url, i) => ({
-        id: `loaded-${i}`,
-        url,
-        name: `Reference ${i + 1}`
-      })));
-    } else {
-      setRefImages([]);
+  const handleLoadRender = async (render: Render) => {
+    try {
+      // Fetch full render data including reference images (list endpoint strips them)
+      const { getRender } = await import("@/lib/api");
+      const fullRender = await getRender(render.id);
+      
+      setPrompt(fullRender.prompt);
+      setAspectRatio(fullRender.aspectRatio);
+      setGeneratedImages(fullRender.outputImages);
+      setSelectedImage(fullRender.outputImages[0] || null);
+      setMobilePreviewOpen(true);
+      
+      if (fullRender.referenceImages?.length > 0) {
+        setRefImages(fullRender.referenceImages.map((url, i) => ({
+          id: `loaded-${i}`,
+          url,
+          name: `Reference ${i + 1}`
+        })));
+      } else {
+        setRefImages([]);
+      }
+      
+      const settings = fullRender.settings as { variationCount?: number; resolution?: string } | null;
+      if (settings) {
+        if (settings.variationCount) setVariationCount(settings.variationCount);
+        if (settings.resolution) setResolution(settings.resolution);
+      }
+      
+      toast({
+        title: "Render loaded",
+        description: "Settings restored. Make changes and regenerate!",
+      });
+    } catch (error) {
+      toast({
+        title: "Failed to load render",
+        description: "Could not load render data. Please try again.",
+        variant: "destructive"
+      });
     }
-    
-    const settings = render.settings as { variationCount?: number; resolution?: string } | null;
-    if (settings) {
-      if (settings.variationCount) setVariationCount(settings.variationCount);
-      if (settings.resolution) setResolution(settings.resolution);
-    }
-    
-    toast({
-      title: "Render loaded",
-      description: "Settings restored. Make changes and regenerate!",
-    });
   };
 
   const handleSaveTemplate = async () => {
