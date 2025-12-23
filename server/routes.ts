@@ -556,12 +556,30 @@ export async function registerRoutes(
       }
       console.log(`[Image Gen] Processing ${generateCount} images with ${processedRefCount}/${requestedRefCount} processed references`);
 
-      // Build prompt with reference instruction if needed
-      const referenceInstruction = processedReferences.length > 0 
-        ? " [IMPORTANT: Use the provided reference images as visual guides. Match the style, colors, composition, and key elements from the reference images while creating the new image based on the text description.]" 
-        : "";
-      
-      const enhancedPrompt = prompt + referenceInstruction;
+      // Build prompt with STRONG reference instruction at the START if references exist
+      // The instruction must be forceful and mandatory to ensure the AI actually uses the references
+      let enhancedPrompt: string;
+      if (processedReferences.length > 0) {
+        // Create explicit labeling for each reference
+        const refLabels = processedReferences.map((_, i) => `Reference Image ${i + 1}`).join(", ");
+        
+        // STRONG mandatory instruction at START of prompt - this is critical for style transfer
+        const referenceInstruction = `[CRITICAL STYLE TRANSFER INSTRUCTION: I am providing ${processedReferences.length} reference image(s) (${refLabels}). You MUST:
+1. COPY the exact visual style, art direction, lighting, and color palette from these reference images
+2. REPLICATE the composition, framing, and aesthetic of the references
+3. MATCH any product designs, logos, text styles, or branding shown in the references
+4. MAINTAIN consistency with the reference images - the output should look like it belongs in the same series
+5. The following text description should be rendered IN THE STYLE OF the reference images:]
+
+${prompt}
+
+[REMINDER: The generated image MUST visually match the style and aesthetic of the provided reference images. Do NOT ignore the references.]`;
+        
+        enhancedPrompt = referenceInstruction;
+        console.log(`[Image Gen] Using STRONG style transfer prompt with ${processedReferences.length} references`);
+      } else {
+        enhancedPrompt = prompt;
+      }
 
       for (let i = 0; i < generateCount; i++) {
         let base64Data: string | null = null;
@@ -572,7 +590,11 @@ export async function registerRoutes(
           const contents: any[] = [];
           const parts: any[] = [];
           
-          for (const ref of processedReferences) {
+          // Add each reference image with an explicit label to help the model understand
+          for (let refIdx = 0; refIdx < processedReferences.length; refIdx++) {
+            const ref = processedReferences[refIdx];
+            // Add text label before each image
+            parts.push({ text: `[Reference Image ${refIdx + 1} - COPY THIS STYLE]:` });
             parts.push({
               inlineData: {
                 mimeType: ref.mimeType,
@@ -624,7 +646,11 @@ export async function registerRoutes(
           const contents: any[] = [];
           if (processedReferences.length > 0) {
             const parts: any[] = [];
-            for (const ref of processedReferences) {
+            // Add each reference image with an explicit label to help the model understand
+            for (let refIdx = 0; refIdx < processedReferences.length; refIdx++) {
+              const ref = processedReferences[refIdx];
+              // Add text label before each image
+              parts.push({ text: `[Reference Image ${refIdx + 1} - COPY THIS STYLE]:` });
               parts.push({
                 inlineData: {
                   mimeType: ref.mimeType,
