@@ -404,7 +404,7 @@ export default function Studio() {
 
   return (
     <Layout noPadding>
-      <div className="min-h-screen bg-background text-foreground overflow-hidden flex flex-col lg:h-[calc(100vh)]">
+      <div className="bg-background text-foreground overflow-hidden flex flex-col lg:min-h-screen lg:h-[calc(100vh)]">
         <header className="h-14 md:h-16 border-b border-border bg-background/50 backdrop-blur-md flex items-center justify-between px-3 md:px-6 shrink-0 z-10">
           <div className="flex items-center gap-2 md:gap-4">
             <h1 className="font-heading font-bold text-base md:text-lg">Studio</h1>
@@ -425,7 +425,7 @@ export default function Studio() {
 
         <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
           
-          <div className="w-full lg:w-80 border-b lg:border-b-0 lg:border-r border-border bg-card/30 flex flex-col overflow-y-auto max-h-[50vh] lg:max-h-none">
+          <div className="w-full lg:w-80 border-b lg:border-b-0 lg:border-r border-border bg-card/30 flex flex-col overflow-y-auto lg:max-h-none">
             <Tabs defaultValue="generate" className="w-full">
               <TabsList className="w-full grid grid-cols-3 rounded-none bg-transparent border-b border-border p-0 h-12">
                 <TabsTrigger value="generate" className="rounded-none data-[state=active]:bg-transparent data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:text-primary text-xs uppercase tracking-wider h-full" data-testid="tab-generate">Generate</TabsTrigger>
