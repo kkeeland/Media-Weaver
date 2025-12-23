@@ -8,7 +8,7 @@ import { textToSpeech, getVoices, testElevenLabsConnection } from "./services/el
 import { createBlotatoPost, getBlotatoNetworks, testBlotatoConnection } from "./services/blotato";
 import { generateVideo, checkVideoStatus, testVeoConnection } from "./services/veo";
 import { registerObjectStorageRoutes, ObjectStorageService } from "./replit_integrations/object_storage";
-import { generateThumbnail } from "./utils/thumbnail";
+import { generateThumbnail, generatePreview } from "./utils/thumbnail";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -166,6 +166,58 @@ export async function registerRoutes(
   app.post("/api/renders", async (req, res) => {
     try {
       const data = insertRenderSchema.parse(req.body);
+      
+      // Generate thumbnail and preview images from the first output image
+      if (data.outputImages && data.outputImages.length > 0) {
+        const previewImages: string[] = [];
+        
+        for (const image of data.outputImages) {
+          // Generate preview for each output image
+          if (image.startsWith('data:')) {
+            const preview = await generatePreview(image);
+            if (preview) {
+              previewImages.push(preview);
+            }
+          } else if (image.startsWith('/objects/')) {
+            // For object storage URLs, we need to fetch and generate preview
+            try {
+              const objectStorageService = new ObjectStorageService();
+              const imageData = await objectStorageService.getObjectAsBase64(image);
+              if (imageData) {
+                const preview = await generatePreview(`data:${imageData.mimeType};base64,${imageData.base64}`);
+                if (preview) {
+                  previewImages.push(preview);
+                }
+              }
+            } catch (err) {
+              console.error('Failed to generate preview from object storage:', err);
+            }
+          }
+        }
+        
+        if (previewImages.length > 0) {
+          data.previewImages = previewImages;
+        }
+        
+        // Generate thumbnail from first image if not already set
+        if (!data.thumbnail) {
+          const firstImage = data.outputImages[0];
+          if (firstImage.startsWith('data:')) {
+            data.thumbnail = await generateThumbnail(firstImage);
+          } else if (firstImage.startsWith('/objects/')) {
+            try {
+              const objectStorageService = new ObjectStorageService();
+              const imageData = await objectStorageService.getObjectAsBase64(firstImage);
+              if (imageData) {
+                data.thumbnail = await generateThumbnail(`data:${imageData.mimeType};base64,${imageData.base64}`);
+              }
+            } catch (err) {
+              console.error('Failed to generate thumbnail from object storage:', err);
+            }
+          }
+        }
+      }
+      
       const render = await storage.createRender(data);
       res.status(201).json(render);
     } catch (error) {
@@ -184,7 +236,7 @@ export async function registerRoutes(
     }
   });
 
-  // Backfill thumbnails for existing renders
+  // Backfill thumbnails and previews for existing renders
   app.post("/api/renders/backfill-thumbnails", async (req, res) => {
     try {
       const renders = await storage.getRenders();
@@ -192,45 +244,75 @@ export async function registerRoutes(
       let updated = 0;
       
       for (const render of renders) {
-        if (!render.thumbnail && render.outputImages.length > 0) {
-          const firstImage = render.outputImages[0];
+        // Force regenerate for all renders that have output images
+        if (render.outputImages.length > 0) {
           let thumbnailData: string | null = null;
+          const previewImages: string[] = [];
           
-          // If it's a /objects/ URL, fetch and generate thumbnail
-          if (firstImage.startsWith('/objects/')) {
-            try {
-              const imageData = await objectStorageService.getObjectAsBase64(firstImage);
-              if (imageData) {
-                thumbnailData = await generateThumbnail(`data:${imageData.mimeType};base64,${imageData.base64}`);
+          // Helper to get base64 data from various image sources
+          const getImageBase64 = async (imageUrl: string): Promise<string | null> => {
+            if (imageUrl.startsWith('data:')) {
+              return imageUrl;
+            } else if (imageUrl.startsWith('/objects/')) {
+              try {
+                const imageData = await objectStorageService.getObjectAsBase64(imageUrl);
+                if (imageData) {
+                  return `data:${imageData.mimeType};base64,${imageData.base64}`;
+                }
+              } catch (err) {
+                console.error(`Failed to fetch object storage image:`, err);
               }
-            } catch (err) {
-              console.error(`Failed to fetch image for render ${render.id}:`, err);
+            } else if (imageUrl.startsWith('https://')) {
+              try {
+                const response = await fetch(imageUrl);
+                if (response.ok) {
+                  const arrayBuffer = await response.arrayBuffer();
+                  const base64 = Buffer.from(arrayBuffer).toString('base64');
+                  const contentType = response.headers.get('content-type') || 'image/png';
+                  return `data:${contentType};base64,${base64}`;
+                }
+              } catch (err) {
+                console.error(`Failed to fetch external image:`, err);
+              }
             }
-          } else if (firstImage.startsWith('data:')) {
-            thumbnailData = await generateThumbnail(firstImage);
-          } else if (firstImage.startsWith('https://')) {
-            // Fetch external URL and generate thumbnail
-            try {
-              const response = await fetch(firstImage);
-              if (response.ok) {
-                const arrayBuffer = await response.arrayBuffer();
-                const base64 = Buffer.from(arrayBuffer).toString('base64');
-                const contentType = response.headers.get('content-type') || 'image/png';
-                thumbnailData = await generateThumbnail(`data:${contentType};base64,${base64}`);
+            return null;
+          };
+          
+          // Generate thumbnail from first image
+          const firstImageBase64 = await getImageBase64(render.outputImages[0]);
+          if (firstImageBase64) {
+            thumbnailData = await generateThumbnail(firstImageBase64);
+          }
+          
+          // Generate previews for all output images
+          for (const image of render.outputImages) {
+            const imageBase64 = await getImageBase64(image);
+            if (imageBase64) {
+              const preview = await generatePreview(imageBase64);
+              if (preview) {
+                previewImages.push(preview);
               }
-            } catch (err) {
-              console.error(`Failed to fetch external image for render ${render.id}:`, err);
             }
           }
           
+          // Update render with new thumbnail and previews
+          const updateData: any = {};
           if (thumbnailData) {
-            await storage.updateRender(render.id, { thumbnail: thumbnailData });
+            updateData.thumbnail = thumbnailData;
+          }
+          if (previewImages.length > 0) {
+            updateData.previewImages = previewImages;
+          }
+          
+          if (Object.keys(updateData).length > 0) {
+            await storage.updateRender(render.id, updateData);
             updated++;
+            console.log(`Backfilled render ${render.id} with thumbnail and ${previewImages.length} previews`);
           }
         }
       }
       
-      res.json({ message: `Updated ${updated} renders with thumbnails` });
+      res.json({ message: `Updated ${updated} renders with thumbnails and previews` });
     } catch (error) {
       console.error("Backfill error:", error);
       res.status(500).json({ error: "Failed to backfill thumbnails" });
