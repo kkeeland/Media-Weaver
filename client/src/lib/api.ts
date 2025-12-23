@@ -160,7 +160,7 @@ export async function updateIntegrationConfig(integrationId: string, config: Omi
 
 // Renders API
 export async function getRenders(): Promise<Render[]> {
-  const res = await fetch(`${API_BASE}/renders`);
+  const res = await fetch(`${API_BASE}/renders`, { cache: "no-store" });
   if (!res.ok) throw new Error("Failed to fetch renders");
   return res.json();
 }
