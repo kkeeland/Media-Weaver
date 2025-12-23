@@ -306,14 +306,14 @@ export default function Gallery() {
           )}
 
           <Dialog open={!!selectedRender} onOpenChange={() => { setSelectedRender(null); setFeedbackImageIndex(null); }}>
-            <DialogContent className="max-w-4xl bg-card border-white/10 max-h-[90vh] overflow-y-auto">
+            <DialogContent className="w-[95vw] max-w-4xl bg-card border-white/10 max-h-[85vh] overflow-y-auto p-4 md:p-6">
               <DialogHeader>
-                <DialogTitle className="text-xl font-bold">Render Details</DialogTitle>
+                <DialogTitle className="text-lg md:text-xl font-bold">Render Details</DialogTitle>
               </DialogHeader>
               
               {selectedRender && (
-                <div className="space-y-6">
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                <div className="space-y-4 md:space-y-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
                     {selectedRender.outputImages.map((url, i) => {
                       const existingFeedback = getImageFeedback(i);
                       return (
@@ -379,10 +379,10 @@ export default function Gallery() {
                   </div>
 
                   {feedbackImageIndex !== null && (
-                    <div className="bg-secondary/50 rounded-lg p-4 space-y-4 border border-primary/30">
+                    <div className="bg-secondary/50 rounded-lg p-3 md:p-4 space-y-3 md:space-y-4 border border-primary/30">
                       <div className="flex items-center gap-2">
                         <MessageSquare className="w-4 h-4 text-primary" />
-                        <span className="font-medium text-white">Rate Image {feedbackImageIndex + 1}</span>
+                        <span className="font-medium text-white text-sm md:text-base">Rate Image {feedbackImageIndex + 1}</span>
                       </div>
                       
                       <div className="space-y-2">
@@ -392,33 +392,34 @@ export default function Gallery() {
 
                       <div className="space-y-2">
                         <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">
-                          Suggestions for improvement (optional)
+                          Suggestions (optional)
                         </label>
                         <Textarea
-                          placeholder="What could make this better? e.g., brighter colors, different angle, more detail..."
+                          placeholder="What could make this better?"
                           value={feedbackSuggestion}
                           onChange={(e) => setFeedbackSuggestion(e.target.value)}
-                          className="bg-background/50 min-h-[80px]"
+                          className="bg-background/50 min-h-[60px] md:min-h-[80px] text-sm"
                           data-testid="textarea-feedback-suggestion"
                         />
                       </div>
 
                       <div className="flex gap-2 justify-end">
-                        <Button variant="outline" onClick={() => setFeedbackImageIndex(null)} data-testid="button-cancel-feedback">
+                        <Button variant="outline" size="sm" onClick={() => setFeedbackImageIndex(null)} data-testid="button-cancel-feedback">
                           Cancel
                         </Button>
                         <Button 
+                          size="sm"
                           onClick={handleSubmitFeedback}
                           disabled={feedbackRating === 0 || feedbackMutation.isPending}
                           data-testid="button-submit-feedback"
                         >
-                          <Send className="w-4 h-4 mr-2" /> Submit Feedback
+                          <Send className="w-4 h-4 mr-1" /> Submit
                         </Button>
                       </div>
                     </div>
                   )}
 
-                  <div className="space-y-4 bg-secondary/30 rounded-lg p-4">
+                  <div className="space-y-3 md:space-y-4 bg-secondary/30 rounded-lg p-3 md:p-4">
                     <div>
                       <div className="flex items-center justify-between">
                         <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Prompt</label>
@@ -431,23 +432,23 @@ export default function Gallery() {
                           <Copy className="w-3 h-3 mr-1" /> Copy
                         </Button>
                       </div>
-                      <p className="text-white mt-1">{selectedRender.prompt}</p>
+                      <p className="text-white mt-1 text-sm md:text-base">{selectedRender.prompt}</p>
                     </div>
                     
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-2 gap-3 md:gap-4">
                       <div>
                         <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Aspect Ratio</label>
-                        <p className="text-white mt-1">{selectedRender.aspectRatio}</p>
+                        <p className="text-white mt-1 text-sm">{selectedRender.aspectRatio}</p>
                       </div>
                       <div>
                         <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Model</label>
-                        <p className="text-white mt-1">{selectedRender.model}</p>
+                        <p className="text-white mt-1 text-sm truncate">{selectedRender.model}</p>
                       </div>
                     </div>
 
                     <div>
                       <label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Created</label>
-                      <p className="text-white mt-1">{format(new Date(selectedRender.createdAt), "MMMM d, yyyy 'at' h:mm a")}</p>
+                      <p className="text-white mt-1 text-sm">{format(new Date(selectedRender.createdAt), "MMM d, yyyy h:mm a")}</p>
                     </div>
 
                     {selectedRender.referenceImages?.length > 0 && (
@@ -494,14 +495,14 @@ export default function Gallery() {
                     )}
                   </div>
 
-                  <div className="flex gap-3 justify-end">
-                    <Button variant="outline" onClick={() => handleDownloadAll(selectedRender)}>
+                  <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 sm:justify-end">
+                    <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => handleDownloadAll(selectedRender)}>
                       <Download className="w-4 h-4 mr-2" /> Download All
                     </Button>
-                    <Button variant="outline" onClick={() => handleRegenerate(selectedRender)}>
+                    <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => handleRegenerate(selectedRender)}>
                       <Wand2 className="w-4 h-4 mr-2" /> Edit in Studio
                     </Button>
-                    <Button variant="destructive" onClick={() => deleteMutation.mutate(selectedRender.id)}>
+                    <Button variant="destructive" size="sm" className="w-full sm:w-auto" onClick={() => deleteMutation.mutate(selectedRender.id)}>
                       <Trash2 className="w-4 h-4 mr-2" /> Delete
                     </Button>
                   </div>
