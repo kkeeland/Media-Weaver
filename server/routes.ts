@@ -353,10 +353,8 @@ export async function registerRoutes(
           contents,
           config: {
             responseModalities: [Modality.TEXT, Modality.IMAGE],
-          },
-          // @ts-ignore - generationConfig with imageOutputConfig for aspect ratio
-          generationConfig: {
-            imageOutputConfig: {
+            // @ts-ignore - imageConfig for aspect ratio control
+            imageConfig: {
               aspectRatio: aspectRatio,
             },
           },
