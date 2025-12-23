@@ -275,9 +275,9 @@ export default function Gallery() {
           </div>
 
           {isLoading ? (
-            <div className={`grid gap-3 md:gap-4 ${gridSize === "large" ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"}`}>
+            <div className={`columns-1 sm:columns-2 ${gridSize === "large" ? "lg:columns-3" : "lg:columns-4 xl:columns-5"} gap-3 md:gap-4`}>
               {[...Array(9)].map((_, i) => (
-                <div key={i} className="aspect-square bg-muted/20 rounded-xl animate-pulse" />
+                <div key={i} className="mb-3 md:mb-4 bg-muted/20 rounded-xl animate-pulse" style={{ height: `${150 + (i % 3) * 50}px` }} />
               ))}
             </div>
           ) : filteredAndSortedRenders.length === 0 ? (
@@ -293,29 +293,29 @@ export default function Gallery() {
             </div>
           ) : (
             <div
-              className={`grid gap-3 md:gap-4 ${
+              className={`columns-1 sm:columns-2 ${
                 gridSize === "large" 
-                  ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" 
-                  : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
-              }`}
+                  ? "lg:columns-3" 
+                  : "lg:columns-4 xl:columns-5"
+              } gap-3 md:gap-4`}
             >
               {filteredAndSortedRenders.map((render) => (
                 <div
                   key={render.id}
-                  className="group relative rounded-xl overflow-hidden border border-border/50 hover:border-primary/50 transition-all cursor-pointer bg-card"
+                  className="group relative rounded-xl overflow-hidden border border-border/50 hover:border-primary/50 transition-all cursor-pointer bg-card mb-3 md:mb-4 break-inside-avoid"
                   onClick={() => setSelectedRender(render)}
                   data-testid={`card-render-${render.id}`}
                 >
-                  <div className="aspect-square bg-muted/20">
+                  <div className="bg-muted/20">
                     {(render.thumbnail || render.outputImages[0]) ? (
                       <img
                         src={render.thumbnail || normalizeImageUrl(render.outputImages[0])}
                         alt={render.prompt}
                         loading="lazy"
-                        className="w-full h-full object-cover"
+                        className="w-full h-auto"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center">
+                      <div className="w-full aspect-square flex items-center justify-center">
                         <Wand2 className="w-8 h-8 text-muted-foreground" />
                       </div>
                     )}
