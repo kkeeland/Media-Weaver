@@ -1,0 +1,126 @@
+{
+  "colorScheme": "dark",
+  "fonts": [
+    {
+      "family": "sans-serif",
+      "count": 59
+    },
+    {
+      "family": "Inter",
+      "count": 38
+    },
+    {
+      "family": "Space Grotesk",
+      "count": 19
+    },
+    {
+      "family": "-apple-system",
+      "count": 2
+    },
+    {
+      "family": "BlinkMacSystemFont",
+      "count": 2
+    },
+    {
+      "family": "Segoe UI",
+      "count": 2
+    },
+    {
+      "family": "Roboto",
+      "count": 2
+    },
+    {
+      "family": "Oxygen",
+      "count": 2
+    },
+    {
+      "family": "Ubuntu",
+      "count": 2
+    },
+    {
+      "family": "Cantarell",
+      "count": 2
+    }
+  ],
+  "colors": {
+    "primary": "#004182",
+    "accent": "#FFC800",
+    "background": "#09090B",
+    "textPrimary": "#09090B",
+    "link": "#FFC800"
+  },
+  "typography": {
+    "fontFamilies": {
+      "primary": "Inter",
+      "heading": "Space Grotesk"
+    },
+    "fontStacks": {
+      "body": [
+        "Inter",
+        "sans-serif"
+      ],
+      "heading": [
+        "Space Grotesk",
+        "sans-serif"
+      ],
+      "paragraph": [
+        "Inter",
+        "sans-serif"
+      ]
+    },
+    "fontSizes": {
+      "h1": "30px",
+      "h2": "30px",
+      "body": "16px"
+    }
+  },
+  "spacing": {
+    "baseUnit": 4,
+    "borderRadius": "6px"
+  },
+  "components": {
+    "input": {
+      "background": "#070709",
+      "textColor": "#FAFAFA",
+      "borderColor": "#222223",
+      "borderRadius": "6px",
+      "borderRadiusCorners": {
+        "topLeft": "6px",
+        "topRight": "6px",
+        "bottomRight": "6px",
+        "bottomLeft": "6px"
+      },
+      "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0.1) 0px 1px 3px 0px, rgba(0, 0, 0, 0.1) 0px 1px 2px -1px"
+    }
+  },
+  "images": {
+    "logo": "File saved at: attached_assets/logo.svg",
+    "favicon": "https://3b8f858d-2613-4f57-aeed-726f9006997b-00-x16tdxyoecal.janeway.replit.dev/favicon.png",
+    "ogImage": "https://3b8f858d-2613-4f57-aeed-726f9006997b-00-x16tdxyoecal.janeway.replit.dev/opengraph.jpg"
+  },
+  "__framework_hints": [],
+  "__llm_logo_reasoning": {
+    "selectedIndex": 0,
+    "reasoning": "Logo rejected: Red flags detected (small square icon). Strong indicators: header logo linking to homepage, header location, visible, too small (likely icon, penalty), small square icon (likely UI icon, heavy penalty), SVG format. Score: 68 (clear winner by 25 points)",
+    "confidence": 0.9,
+    "rejected": true
+  },
+  "__llm_button_reasoning": {
+    "primary": {
+      "index": -1,
+      "text": "N/A",
+      "reasoning": "LLM failed"
+    },
+    "secondary": {
+      "index": -1,
+      "text": "N/A",
+      "reasoning": "LLM failed"
+    },
+    "confidence": 0
+  },
+  "confidence": {
+    "buttons": 0,
+    "colors": 0,
+    "overall": 0
+  }
+}
