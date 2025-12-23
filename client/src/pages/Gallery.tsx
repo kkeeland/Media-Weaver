@@ -48,6 +48,17 @@ export default function Gallery() {
     queryKey: ["/api/renders"],
   });
 
+  // Fetch full render data when a render is selected (listing strips large data)
+  const { data: fullRenderData } = useQuery<Render>({
+    queryKey: ["/api/renders", selectedRender?.id],
+    queryFn: async () => {
+      const res = await fetch(`/api/renders/${selectedRender!.id}`);
+      if (!res.ok) throw new Error("Failed to fetch render");
+      return res.json();
+    },
+    enabled: !!selectedRender,
+  });
+
   const { data: feedbackList = [] } = useQuery({
     queryKey: ["/api/renders", selectedRender?.id, "feedback"],
     queryFn: () => selectedRender ? getFeedbackForRender(selectedRender.id) : Promise.resolve([]),
@@ -304,7 +315,7 @@ export default function Gallery() {
               {selectedRender && (
                 <div className="space-y-4 md:space-y-6">
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
-                    {selectedRender.outputImages.map((url, i) => {
+                    {(fullRenderData?.outputImages || selectedRender.outputImages).filter(url => !url.startsWith('[base64')).map((url, i) => {
                       const existingFeedback = getImageFeedback(i);
                       return (
                         <div 

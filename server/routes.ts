@@ -131,11 +131,20 @@ export async function registerRoutes(
     }
   });
 
-  // Renders API
+  // Renders API - optimized for Gallery (strips large base64 data)
   app.get("/api/renders", async (req, res) => {
     try {
       const renders = await storage.getRenders();
-      res.json(renders);
+      // Strip base64 data from outputImages and referenceImages for faster loading
+      // Gallery only needs thumbnails; detail view fetches full data
+      const optimizedRenders = renders.map(render => ({
+        ...render,
+        outputImages: render.outputImages.map(img => 
+          img.startsWith('data:') ? '[base64-stripped]' : img
+        ),
+        referenceImages: [] // Strip reference images entirely for listing
+      }));
+      res.json(optimizedRenders);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch renders" });
     }
