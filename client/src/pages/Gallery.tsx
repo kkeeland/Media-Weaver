@@ -67,10 +67,41 @@ export default function Gallery() {
 
   const deleteMutation = useMutation({
     mutationFn: deleteRender,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/renders"] });
-      toast({ title: "Render deleted" });
+    onMutate: async (renderId) => {
+      // Close the dialog immediately for instant feedback
       setSelectedRender(null);
+      
+      // Cancel any outgoing refetches
+      await queryClient.cancelQueries({ queryKey: ["/api/renders"] });
+      
+      // Snapshot the previous value
+      const previousRenders = queryClient.getQueryData<Render[]>(["/api/renders"]);
+      
+      // Optimistically remove the render from the list
+      if (previousRenders) {
+        queryClient.setQueryData<Render[]>(
+          ["/api/renders"],
+          previousRenders.filter(r => r.id !== renderId)
+        );
+      }
+      
+      toast({ title: "Deleting...", description: "Removing render from gallery" });
+      
+      return { previousRenders };
+    },
+    onError: (err, renderId, context) => {
+      // Rollback on error
+      if (context?.previousRenders) {
+        queryClient.setQueryData(["/api/renders"], context.previousRenders);
+      }
+      toast({ title: "Failed to delete", description: "Please try again", variant: "destructive" });
+    },
+    onSuccess: () => {
+      toast({ title: "Render deleted" });
+    },
+    onSettled: () => {
+      // Refetch to ensure consistency
+      queryClient.invalidateQueries({ queryKey: ["/api/renders"] });
     },
   });
 
