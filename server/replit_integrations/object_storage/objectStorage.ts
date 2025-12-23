@@ -238,6 +238,23 @@ export class ObjectStorageService {
     });
   }
 
+  // Downloads an object and returns it as base64 with mimeType
+  async getObjectAsBase64(objectPath: string): Promise<{ base64: string; mimeType: string } | null> {
+    try {
+      const file = await this.getObjectEntityFile(objectPath);
+      const [metadata] = await file.getMetadata();
+      const mimeType = metadata.contentType || "image/png";
+      
+      const [buffer] = await file.download();
+      const base64 = buffer.toString("base64");
+      
+      return { base64, mimeType };
+    } catch (error) {
+      console.error("Error downloading object as base64:", error);
+      return null;
+    }
+  }
+
   // Uploads a base64 image directly to object storage and returns the object path.
   async uploadBase64Image(base64Data: string, mimeType: string = "image/png"): Promise<string> {
     const privateObjectDir = this.getPrivateObjectDir();

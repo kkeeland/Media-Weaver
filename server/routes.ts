@@ -317,34 +317,67 @@ export async function registerRoutes(
       
       // Build enhanced prompt with quality and aspect ratio instructions
       // Note: Gemini 2.5 Flash Image doesn't support explicit resolution settings,
-      // so we use prompt engineering for quality improvement
-      const qualityInstruction = resolution === "4K" 
-        ? " Ultra high resolution, extremely detailed, 4K quality, sharp focus, professional photography." 
-        : resolution === "2K" 
-          ? " High resolution, detailed, sharp focus, professional quality." 
-          : "";
+      // so we use comprehensive prompt engineering for quality improvement
+      let qualityInstruction = "";
+      if (resolution === "4K") {
+        qualityInstruction = " [IMPORTANT: Generate this as an ultra high resolution image with maximum detail. Use 4K quality (3840x2160 equivalent), extremely sharp focus, professional-grade clarity, intricate details, photorealistic textures, no compression artifacts, suitable for large format printing.]";
+      } else if (resolution === "2K") {
+        qualityInstruction = " [Generate this as a high resolution image with excellent detail. Use 2K quality (2560x1440 equivalent), sharp focus, professional quality, clear details throughout.]";
+      }
+      
       const aspectInstruction = aspectRatio !== "1:1" 
         ? ` Generate this image in ${aspectRatio} aspect ratio.` 
         : "";
-      const enhancedPrompt = prompt + qualityInstruction + aspectInstruction;
+      
+      // For reference images, add explicit instruction to use them
+      const referenceInstruction = referenceImages.length > 0 
+        ? " [IMPORTANT: Use the provided reference images as visual guides. Match the style, colors, composition, and key elements from the reference images while creating the new image based on the text description.]" 
+        : "";
+      
+      const enhancedPrompt = prompt + qualityInstruction + aspectInstruction + referenceInstruction;
+
+      // Pre-process reference images to convert any URLs to base64
+      const processedReferences: { mimeType: string; data: string }[] = [];
+      for (const refImage of referenceImages.slice(0, 10)) {
+        if (refImage.startsWith('data:')) {
+          // Already base64 data URL
+          const matches = refImage.match(/^data:([^;]+);base64,(.+)$/);
+          if (matches) {
+            processedReferences.push({
+              mimeType: matches[1],
+              data: matches[2]
+            });
+          }
+        } else if (refImage.startsWith('/objects/')) {
+          // Object storage URL - need to fetch and convert to base64
+          try {
+            const result = await objectStorageService.getObjectAsBase64(refImage);
+            if (result) {
+              processedReferences.push({
+                mimeType: result.mimeType,
+                data: result.base64
+              });
+            }
+          } catch (err) {
+            console.error(`Failed to fetch reference image ${refImage}:`, err);
+          }
+        }
+      }
+
+      console.log(`Processing ${generateCount} images with ${processedReferences.length} reference images`);
 
       for (let i = 0; i < generateCount; i++) {
         const contents: any[] = [];
         
-        if (referenceImages.length > 0) {
+        if (processedReferences.length > 0) {
           const parts: any[] = [];
-          for (const refImage of referenceImages.slice(0, 10)) {
-            if (refImage.startsWith('data:')) {
-              const matches = refImage.match(/^data:([^;]+);base64,(.+)$/);
-              if (matches) {
-                parts.push({
-                  inlineData: {
-                    mimeType: matches[1],
-                    data: matches[2]
-                  }
-                });
+          for (const ref of processedReferences) {
+            parts.push({
+              inlineData: {
+                mimeType: ref.mimeType,
+                data: ref.data
               }
-            }
+            });
           }
           parts.push({ text: enhancedPrompt });
           contents.push({ role: "user", parts });
