@@ -939,7 +939,7 @@ export default function Studio() {
                   {filteredAssets.map((asset) => (
                     <div
                       key={asset.id}
-                      className={`relative aspect-square rounded-lg overflow-hidden border-2 cursor-pointer transition-all ${
+                      className={`relative aspect-square rounded-lg overflow-hidden border-2 cursor-pointer transition-all bg-muted/20 ${
                         selectedAssetIds.has(asset.id) 
                           ? 'border-primary ring-2 ring-primary/30' 
                           : 'border-white/10 hover:border-white/30'
@@ -947,19 +947,24 @@ export default function Studio() {
                       onClick={() => toggleAssetSelection(asset.id)}
                       data-testid={`asset-option-${asset.id}`}
                     >
-                      <img 
-                        src={asset.thumbnail || (!asset.url.startsWith('data:') ? asset.url : undefined)} 
-                        alt={asset.title} 
-                        className="w-full h-full object-cover" 
-                        loading="lazy"
-                        onError={(e) => {
-                          const target = e.target as HTMLImageElement;
-                          target.style.display = 'none';
-                          target.parentElement?.classList.add('bg-muted/30');
-                        }}
-                      />
-                      {(!asset.thumbnail && asset.url.startsWith('data:')) && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-muted/30 text-muted-foreground">
+                      {asset.thumbnail ? (
+                        <img 
+                          src={asset.thumbnail} 
+                          alt={asset.title} 
+                          className="w-full h-full object-cover" 
+                        />
+                      ) : asset.url.startsWith('/objects/') ? (
+                        <img 
+                          src={asset.url} 
+                          alt={asset.title} 
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            const target = e.target as HTMLImageElement;
+                            target.style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
                           <Database className="w-8 h-8 opacity-50" />
                         </div>
                       )}
