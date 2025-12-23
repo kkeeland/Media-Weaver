@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Layout } from "@/components/layout/Layout";
-import { getRenders, deleteRender, getFeedbackForRender, createFeedback } from "@/lib/api";
+import { deleteRender, getFeedbackForRender, createFeedback } from "@/lib/api";
 import { normalizeImageUrl } from "@/lib/imageUtils";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -44,9 +44,8 @@ export default function Gallery() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const { data: renders = [], isLoading } = useQuery({
+  const { data: renders = [], isLoading } = useQuery<Render[]>({
     queryKey: ["/api/renders"],
-    queryFn: getRenders,
   });
 
   const { data: feedbackList = [] } = useQuery({
