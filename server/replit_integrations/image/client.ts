@@ -55,23 +55,16 @@ export async function generateImageWithResolution(
     parts.push({ text: prompt });
     contents.push({ role: "user", parts });
 
-    // Map resolution string to API format
-    const resolutionMap: Record<Resolution, string> = {
-      "1K": "1024x1024",
-      "2K": "2048x2048",
-      "4K": "4096x4096",
-    };
-
     const response = await directGoogleAI.models.generateContent({
-      model: "gemini-3-pro-image",
+      model: "gemini-3-pro-image-preview",
       contents,
       config: {
         responseModalities: [Modality.TEXT, Modality.IMAGE],
-        // @ts-ignore - imageConfig with resolution parameter for Gemini 3 Pro
+        // @ts-ignore - imageConfig with image_size parameter for Gemini 3 Pro Image (Nano Banana Pro)
         imageConfig: {
           aspectRatio: aspectRatio,
-          // @ts-ignore - resolution parameter for 4K support
-          resolution: resolution.toLowerCase(),
+          // image_size uses uppercase K format: "1K", "2K", "4K"
+          image_size: resolution,
         },
       },
     });
@@ -82,7 +75,7 @@ export async function generateImageWithResolution(
     );
 
     if (!imagePart?.inlineData?.data) {
-      throw new Error("No image data in response from gemini-3-pro-image");
+      throw new Error("No image data in response from gemini-3-pro-image-preview");
     }
 
     const mimeType = imagePart.inlineData.mimeType || "image/png";
