@@ -111,6 +111,7 @@ export const renders = pgTable("renders", {
   model: text("model").notNull().default("Nano Pro v2"),
   referenceImages: text("reference_images").array().notNull().default(sql`ARRAY[]::text[]`),
   outputImages: text("output_images").array().notNull().default(sql`ARRAY[]::text[]`),
+  thumbnail: text("thumbnail"),
   settings: jsonb("settings"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

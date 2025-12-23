@@ -262,21 +262,12 @@ export default function Gallery() {
                   data-testid={`card-render-${render.id}`}
                 >
                   <div className="aspect-square bg-muted/20">
-                    {render.outputImages[0] ? (
+                    {(render.thumbnail || render.outputImages[0]) ? (
                       <img
-                        src={normalizeImageUrl(render.outputImages[0])}
+                        src={render.thumbnail || normalizeImageUrl(render.outputImages[0])}
                         alt={render.prompt}
                         loading="lazy"
-                        className="w-full h-full object-cover transition-opacity duration-300"
-                        onLoad={(e) => {
-                          const target = e.target as HTMLImageElement;
-                          target.style.opacity = '1';
-                        }}
-                        onError={(e) => {
-                          const target = e.target as HTMLImageElement;
-                          target.style.display = 'none';
-                        }}
-                        style={{ opacity: 0 }}
+                        className="w-full h-full object-cover"
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">

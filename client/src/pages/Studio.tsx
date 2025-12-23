@@ -279,6 +279,7 @@ export default function Studio() {
             model: "Nano Pro v2",
             referenceImages: referenceBase64,
             outputImages: imageUrls,
+            thumbnail: result.images[0]?.thumbnail || null,
             settings: { variationCount, resolution }
           });
           queryClient.invalidateQueries({ queryKey: ["/api/renders"] });

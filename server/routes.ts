@@ -175,6 +175,59 @@ export async function registerRoutes(
     }
   });
 
+  // Backfill thumbnails for existing renders
+  app.post("/api/renders/backfill-thumbnails", async (req, res) => {
+    try {
+      const renders = await storage.getRenders();
+      const objectStorageService = new ObjectStorageService();
+      let updated = 0;
+      
+      for (const render of renders) {
+        if (!render.thumbnail && render.outputImages.length > 0) {
+          const firstImage = render.outputImages[0];
+          let thumbnailData: string | null = null;
+          
+          // If it's a /objects/ URL, fetch and generate thumbnail
+          if (firstImage.startsWith('/objects/')) {
+            try {
+              const imageData = await objectStorageService.getObjectAsBase64(firstImage);
+              if (imageData) {
+                thumbnailData = await generateThumbnail(`data:${imageData.mimeType};base64,${imageData.base64}`);
+              }
+            } catch (err) {
+              console.error(`Failed to fetch image for render ${render.id}:`, err);
+            }
+          } else if (firstImage.startsWith('data:')) {
+            thumbnailData = await generateThumbnail(firstImage);
+          } else if (firstImage.startsWith('https://')) {
+            // Fetch external URL and generate thumbnail
+            try {
+              const response = await fetch(firstImage);
+              if (response.ok) {
+                const arrayBuffer = await response.arrayBuffer();
+                const base64 = Buffer.from(arrayBuffer).toString('base64');
+                const contentType = response.headers.get('content-type') || 'image/png';
+                thumbnailData = await generateThumbnail(`data:${contentType};base64,${base64}`);
+              }
+            } catch (err) {
+              console.error(`Failed to fetch external image for render ${render.id}:`, err);
+            }
+          }
+          
+          if (thumbnailData) {
+            await storage.updateRender(render.id, { thumbnail: thumbnailData });
+            updated++;
+          }
+        }
+      }
+      
+      res.json({ message: `Updated ${updated} renders with thumbnails` });
+    } catch (error) {
+      console.error("Backfill error:", error);
+      res.status(500).json({ error: "Failed to backfill thumbnails" });
+    }
+  });
+
   // Feedback API
   app.get("/api/renders/:renderId/feedback", async (req, res) => {
     try {
