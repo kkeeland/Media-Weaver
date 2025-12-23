@@ -112,6 +112,7 @@ export const renders = pgTable("renders", {
   referenceImages: text("reference_images").array().notNull().default(sql`ARRAY[]::text[]`),
   outputImages: text("output_images").array().notNull().default(sql`ARRAY[]::text[]`),
   thumbnail: text("thumbnail"),
+  previewImages: text("preview_images").array().notNull().default(sql`ARRAY[]::text[]`),
   settings: jsonb("settings"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
