@@ -2,16 +2,54 @@ import { Layout } from "@/components/layout/Layout";
 import { assets } from "@/lib/mockData";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Plus, ArrowUpRight, Zap, Image as ImageIcon, Video } from "lucide-react";
-import { Link } from "wouter";
-import { useQuery } from "@tanstack/react-query";
-import { getProjects } from "@/lib/api";
+import { Plus, ArrowUpRight, Zap, Image as ImageIcon, Video, Sparkles, RefreshCw, Copy, Lightbulb, ChevronRight } from "lucide-react";
+import { Link, useLocation } from "wouter";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { getProjects, getCreativePrompts, generateCreativePrompts, markCreativePromptUsed } from "@/lib/api";
+import { useState } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { toast } from "sonner";
+import type { CreativePrompt } from "@shared/schema";
 
 export default function Dashboard() {
+  const [, setLocation] = useLocation();
+  const [promptCategory, setPromptCategory] = useState("general");
+  const queryClient = useQueryClient();
+  
   const { data: projects = [] } = useQuery({
     queryKey: ["projects"],
     queryFn: getProjects,
   });
+
+  const { data: creativePrompts = [], isLoading: promptsLoading } = useQuery<CreativePrompt[]>({
+    queryKey: ["creative-prompts"],
+    queryFn: () => getCreativePrompts(6),
+  });
+
+  const generatePromptsMutation = useMutation({
+    mutationFn: (category: string) => generateCreativePrompts(category, 5),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["creative-prompts"] });
+      toast.success("New creative prompts generated!");
+    },
+    onError: () => {
+      toast.error("Failed to generate prompts");
+    },
+  });
+
+  const usePromptMutation = useMutation({
+    mutationFn: (id: number) => markCreativePromptUsed(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["creative-prompts"] });
+    },
+  });
+
+  const handleUsePrompt = (prompt: CreativePrompt) => {
+    usePromptMutation.mutate(prompt.id);
+    navigator.clipboard.writeText(prompt.prompt);
+    toast.success("Prompt copied! Opening Studio...");
+    setTimeout(() => setLocation("/studio"), 500);
+  };
 
   const recentProjects = projects.slice(0, 5);
 
@@ -117,6 +155,96 @@ export default function Dashboard() {
                 </div>
               </Link>
             </div>
+          </div>
+
+          {/* Creative Prompts Section */}
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center">
+                  <Lightbulb className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h2 className="text-xl md:text-2xl font-heading font-semibold text-white">Creative Prompts</h2>
+                  <p className="text-sm text-muted-foreground">AI-generated ideas to spark your inspiration</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Select value={promptCategory} onValueChange={setPromptCategory}>
+                  <SelectTrigger className="w-[140px] bg-card border-white/10" data-testid="select-prompt-category">
+                    <SelectValue placeholder="Category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="general">General</SelectItem>
+                    <SelectItem value="portrait">Portrait</SelectItem>
+                    <SelectItem value="landscape">Landscape</SelectItem>
+                    <SelectItem value="abstract">Abstract</SelectItem>
+                    <SelectItem value="product">Product</SelectItem>
+                    <SelectItem value="fantasy">Fantasy</SelectItem>
+                    <SelectItem value="vintage">Vintage</SelectItem>
+                    <SelectItem value="minimalist">Minimalist</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button 
+                  onClick={() => generatePromptsMutation.mutate(promptCategory)}
+                  disabled={generatePromptsMutation.isPending}
+                  className="bg-gradient-to-r from-purple-500 to-pink-500 text-white hover:from-purple-600 hover:to-pink-600"
+                  data-testid="button-generate-prompts"
+                >
+                  {generatePromptsMutation.isPending ? (
+                    <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-4 h-4 mr-2" />
+                  )}
+                  Generate Ideas
+                </Button>
+              </div>
+            </div>
+
+            {promptsLoading ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[...Array(3)].map((_, i) => (
+                  <div key={i} className="h-32 bg-muted/20 rounded-xl animate-pulse" />
+                ))}
+              </div>
+            ) : creativePrompts.length === 0 ? (
+              <Card className="glass-panel border-white/5 p-8 text-center">
+                <Lightbulb className="w-12 h-12 mx-auto text-muted-foreground/30 mb-4" />
+                <h3 className="text-lg font-medium text-white mb-2">No prompts yet</h3>
+                <p className="text-muted-foreground mb-4">
+                  Click "Generate Ideas" to get AI-powered creative prompts
+                </p>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {creativePrompts.filter(p => !p.used).slice(0, 6).map((prompt) => (
+                  <Card 
+                    key={prompt.id} 
+                    className="glass-panel border-white/5 hover:border-primary/30 transition-all group cursor-pointer"
+                    onClick={() => handleUsePrompt(prompt)}
+                    data-testid={`card-prompt-${prompt.id}`}
+                  >
+                    <CardContent className="p-4">
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        {prompt.theme && (
+                          <span className="text-xs font-medium px-2 py-1 rounded-full bg-primary/20 text-primary">
+                            {prompt.theme}
+                          </span>
+                        )}
+                        <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors flex-shrink-0" />
+                      </div>
+                      <p className="text-sm text-white/80 line-clamp-3 group-hover:text-white transition-colors">
+                        {prompt.prompt}
+                      </p>
+                      <div className="flex items-center gap-2 mt-3 text-xs text-muted-foreground">
+                        <Copy className="w-3 h-3" />
+                        <span>Click to copy & use</span>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

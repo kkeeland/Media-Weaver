@@ -1,4 +1,4 @@
-import type { Asset, InsertAsset, Project, InsertProject, IntegrationConfig, InsertIntegrationConfig, Render, InsertRender, Feedback, InsertFeedback, PromptTemplate, InsertPromptTemplate } from "@shared/schema";
+import type { Asset, InsertAsset, Project, InsertProject, IntegrationConfig, InsertIntegrationConfig, Render, InsertRender, Feedback, InsertFeedback, PromptTemplate, InsertPromptTemplate, CreativePrompt } from "@shared/schema";
 
 const API_BASE = "/api";
 
@@ -244,4 +244,29 @@ export async function deletePromptTemplate(id: number): Promise<void> {
     method: "DELETE",
   });
   if (!res.ok) throw new Error("Failed to delete prompt template");
+}
+
+// Creative Prompts API
+export async function getCreativePrompts(limit: number = 10): Promise<CreativePrompt[]> {
+  const res = await fetch(`${API_BASE}/creative-prompts?limit=${limit}`);
+  if (!res.ok) throw new Error("Failed to fetch creative prompts");
+  return res.json();
+}
+
+export async function generateCreativePrompts(category: string, count: number = 5): Promise<CreativePrompt[]> {
+  const res = await fetch(`${API_BASE}/creative-prompts/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ category, count }),
+  });
+  if (!res.ok) throw new Error("Failed to generate creative prompts");
+  return res.json();
+}
+
+export async function markCreativePromptUsed(id: number): Promise<CreativePrompt> {
+  const res = await fetch(`${API_BASE}/creative-prompts/${id}/use`, {
+    method: "POST",
+  });
+  if (!res.ok) throw new Error("Failed to mark prompt as used");
+  return res.json();
 }
