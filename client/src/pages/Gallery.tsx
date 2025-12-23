@@ -262,20 +262,25 @@ export default function Gallery() {
                   onClick={() => setSelectedRender(render)}
                   data-testid={`card-render-${render.id}`}
                 >
-                  <div className="aspect-square">
+                  <div className="aspect-square bg-muted/20">
                     {render.outputImages[0] ? (
                       <img
                         src={normalizeImageUrl(render.outputImages[0])}
                         alt={render.prompt}
-                        className="w-full h-full object-cover"
+                        loading="lazy"
+                        className="w-full h-full object-cover transition-opacity duration-300"
+                        onLoad={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          target.style.opacity = '1';
+                        }}
                         onError={(e) => {
                           const target = e.target as HTMLImageElement;
                           target.style.display = 'none';
-                          target.parentElement?.classList.add('bg-muted/20', 'flex', 'items-center', 'justify-center');
                         }}
+                        style={{ opacity: 0 }}
                       />
                     ) : (
-                      <div className="w-full h-full bg-muted/20 flex items-center justify-center">
+                      <div className="w-full h-full flex items-center justify-center">
                         <Wand2 className="w-8 h-8 text-muted-foreground" />
                       </div>
                     )}
@@ -321,12 +326,17 @@ export default function Gallery() {
                           <img 
                             src={normalizeImageUrl(url)} 
                             alt="" 
-                            className="w-full h-full object-cover"
+                            loading="lazy"
+                            className="w-full h-full object-cover transition-opacity duration-300"
+                            onLoad={(e) => {
+                              const target = e.target as HTMLImageElement;
+                              target.style.opacity = '1';
+                            }}
                             onError={(e) => {
                               const target = e.target as HTMLImageElement;
                               target.style.display = 'none';
-                              target.parentElement?.classList.add('bg-muted/20', 'flex', 'items-center', 'justify-center');
                             }}
+                            style={{ opacity: 0 }}
                           />
                           <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2">
                             <Button 

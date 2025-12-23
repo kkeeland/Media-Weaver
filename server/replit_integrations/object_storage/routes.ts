@@ -73,7 +73,9 @@ export function registerObjectStorageRoutes(app: Express): void {
   app.get("/objects/:objectPath(*)", async (req, res) => {
     try {
       const objectFile = await objectStorageService.getObjectEntityFile(req.path);
-      await objectStorageService.downloadObject(objectFile, res);
+      // Use 1 year cache for generated images (they never change)
+      const cacheTtl = req.path.includes('/generated/') ? 31536000 : 3600;
+      await objectStorageService.downloadObject(objectFile, res, cacheTtl);
     } catch (error) {
       console.error("Error serving object:", error);
       if (error instanceof ObjectNotFoundError) {
