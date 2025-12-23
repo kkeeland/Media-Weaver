@@ -127,30 +127,54 @@ export default function Studio() {
       )
     : categoryAssets;
 
-  const handleAddFromAssets = () => {
+  const handleAddFromAssets = async () => {
     const selected = categoryAssets.filter(a => selectedAssetIds.has(a.id));
-    // Filter out assets with stripped/invalid URLs - only accept /objects/ URLs or data: URLs
-    const validSelected = selected.filter(a => {
-      const isValid = a.url.startsWith('/objects/') || a.url.startsWith('data:');
-      if (!isValid) {
-        console.warn(`[Studio] Skipping asset ${a.id} with invalid URL: ${a.url.substring(0, 50)}`);
-      }
-      return isValid;
-    });
+    const newRefs: { id: string; url: string; name: string }[] = [];
+    let failedCount = 0;
     
-    if (validSelected.length < selected.length) {
+    for (const asset of selected) {
+      const url = asset.url || '';
+      const isValidUrl = url.startsWith('/objects/') || url.startsWith('data:') || url.startsWith('http');
+      
+      if (isValidUrl) {
+        // URL is already valid, use it directly
+        newRefs.push({
+          id: `asset-${asset.id}`,
+          url: asset.url,
+          name: asset.title
+        });
+      } else if (url.includes('[base64-stripped]') || !url) {
+        // URL was stripped - fetch full asset data from server
+        try {
+          const fullAsset = await fetch(`/api/assets/${asset.id}`).then(r => r.json());
+          if (fullAsset.url && (fullAsset.url.startsWith('/objects/') || fullAsset.url.startsWith('data:'))) {
+            newRefs.push({
+              id: `asset-${asset.id}`,
+              url: fullAsset.url,
+              name: asset.title
+            });
+          } else {
+            console.warn(`[Studio] Asset ${asset.id} has no valid URL even after fetching full data`);
+            failedCount++;
+          }
+        } catch (err) {
+          console.error(`[Studio] Failed to fetch full asset ${asset.id}:`, err);
+          failedCount++;
+        }
+      } else {
+        console.warn(`[Studio] Skipping asset ${asset.id} with unrecognized URL: "${url.substring(0, 80)}"`);
+        failedCount++;
+      }
+    }
+    
+    if (failedCount > 0) {
       toast({
         title: "Some assets unavailable",
-        description: `${selected.length - validSelected.length} asset(s) couldn't be added as references (missing source data).`,
+        description: `${failedCount} asset(s) couldn't be added as references (missing source data).`,
         variant: "default"
       });
     }
     
-    const newRefs = validSelected.map(a => ({
-      id: `asset-${a.id}`,
-      url: a.url,
-      name: a.title
-    }));
     setRefImages(prev => [...prev, ...newRefs].slice(0, 10));
     setShowAssetPicker(false);
     setSelectedAssetIds(new Set());
