@@ -1,9 +1,9 @@
 import sharp from "sharp";
 
-// Thumbnail for Gallery grid - small but crisp
+// Thumbnail for Gallery grid - larger for better quality in masonry layout
 export async function generateThumbnail(
   dataUrl: string,
-  maxSize: number = 400
+  maxSize: number = 600
 ): Promise<string | null> {
   try {
     if (!dataUrl.startsWith("data:image/")) {
@@ -67,7 +67,7 @@ export async function generatePreview(
 // Generate from buffer (for Object Storage images)
 export async function generateThumbnailFromBuffer(
   buffer: Buffer,
-  maxSize: number = 400
+  maxSize: number = 600
 ): Promise<string | null> {
   try {
     const thumbnailBuffer = await sharp(buffer)

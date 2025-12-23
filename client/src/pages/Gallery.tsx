@@ -363,7 +363,7 @@ export default function Gallery() {
                         return (
                           <div 
                             key={i} 
-                            className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all ${
+                            className={`relative rounded-lg overflow-hidden border-2 transition-all ${
                               feedbackImageIndex === i ? 'border-primary ring-2 ring-primary/30' : 'border-white/10'
                             } group`}
                           >
@@ -371,7 +371,7 @@ export default function Gallery() {
                               src={normalizeImageUrl(displayUrl)} 
                               alt="" 
                               loading="lazy"
-                              className="w-full h-full object-cover transition-opacity duration-300"
+                              className="w-full h-auto transition-opacity duration-300"
                               onLoad={(e) => {
                                 const target = e.target as HTMLImageElement;
                                 target.style.opacity = '1';
