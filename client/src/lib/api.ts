@@ -18,7 +18,7 @@ export interface GenerateImagesOptions {
   resolution?: string;
 }
 
-export async function generateImages(options: GenerateImagesOptions): Promise<{ images: GeneratedImage[]; error?: string; warning?: string; refProcessed?: number; refRequested?: number; model?: string; resolution?: string }> {
+export async function generateImages(options: GenerateImagesOptions): Promise<{ images: GeneratedImage[]; error?: string; warning?: string; refProcessed?: number; refRequested?: number; model?: string; resolution?: string; actualDimensions?: string }> {
   const res = await fetch(`${API_BASE}/generate/images`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

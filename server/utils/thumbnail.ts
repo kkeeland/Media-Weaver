@@ -104,3 +104,33 @@ export async function generatePreviewFromBuffer(
     return null;
   }
 }
+
+export async function getImageDimensions(base64Data: string): Promise<{ width: number; height: number } | null> {
+  try {
+    const buffer = Buffer.from(base64Data, "base64");
+    const metadata = await sharp(buffer).metadata();
+    if (metadata.width && metadata.height) {
+      return { width: metadata.width, height: metadata.height };
+    }
+    return null;
+  } catch (error) {
+    console.error("Failed to get image dimensions:", error);
+    return null;
+  }
+}
+
+export async function getImageDimensionsFromDataUrl(dataUrl: string): Promise<{ width: number; height: number } | null> {
+  try {
+    if (!dataUrl.startsWith("data:image/")) {
+      return null;
+    }
+    const base64Data = dataUrl.split(",")[1];
+    if (!base64Data) {
+      return null;
+    }
+    return getImageDimensions(base64Data);
+  } catch (error) {
+    console.error("Failed to get image dimensions from data URL:", error);
+    return null;
+  }
+}

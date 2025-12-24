@@ -8,7 +8,7 @@ import { textToSpeech, getVoices, testElevenLabsConnection } from "./services/el
 import { createBlotatoPost, getBlotatoNetworks, testBlotatoConnection } from "./services/blotato";
 import { generateVideo, checkVideoStatus, testVeoConnection } from "./services/veo";
 import { registerObjectStorageRoutes, ObjectStorageService } from "./replit_integrations/object_storage";
-import { generateThumbnail, generatePreview } from "./utils/thumbnail";
+import { generateThumbnail, generatePreview, getImageDimensions } from "./utils/thumbnail";
 
 const textAi = new GoogleGenAI({
   apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
@@ -509,7 +509,7 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Prompt is required" });
       }
 
-      const images: { url: string; thumbnail?: string | null; base64?: string; mimeType?: string }[] = [];
+      const images: { url: string; thumbnail?: string | null; base64?: string; mimeType?: string; width?: number; height?: number }[] = [];
       const generateCount = Math.min(n, 4);
       
       // Determine which model to use
@@ -571,6 +571,14 @@ export async function registerRoutes(
         console.log(`[Image Gen] Reference URLs (first 100 chars each):`, referenceImages.map((url: string) => url.substring(0, 100)));
       }
       console.log(`[Image Gen] Processing ${generateCount} images with ${processedRefCount}/${requestedRefCount} processed references`);
+      
+      // Log actual dimensions of reference images
+      for (let i = 0; i < processedReferences.length; i++) {
+        const dims = await getImageDimensions(processedReferences[i].data);
+        if (dims) {
+          console.log(`[IMAGE GEN] Reference Image ${i + 1} dimensions: ${dims.width}x${dims.height}px`);
+        }
+      }
 
       // Build prompt with STRONG reference instruction at the START if references exist
       // The instruction must be forceful and mandatory to ensure the AI actually uses the references
@@ -704,6 +712,12 @@ ${prompt}
         }
 
         if (base64Data) {
+          // Get actual dimensions of generated image
+          const generatedDims = await getImageDimensions(base64Data);
+          if (generatedDims) {
+            console.log(`[IMAGE GEN] Generated Image ${i + 1} dimensions: ${generatedDims.width}x${generatedDims.height}px`);
+          }
+          
           // Upload to object storage
           try {
             const objectPath = await objectStorageService.uploadBase64Image(base64Data, mimeType);
@@ -712,6 +726,8 @@ ${prompt}
               url: objectPath,
               thumbnail: thumbnailDataUrl,
               mimeType,
+              width: generatedDims?.width,
+              height: generatedDims?.height,
             });
           } catch (uploadError) {
             console.error("Failed to upload to object storage, falling back to base64:", uploadError);
@@ -720,10 +736,21 @@ ${prompt}
               url: `data:${mimeType};base64,${base64Data}`,
               thumbnail: thumbnailDataUrl,
               mimeType,
+              width: generatedDims?.width,
+              height: generatedDims?.height,
             });
           }
         }
       }
+      
+      // Log final dimensions summary
+      const dims = images.map(img => img.width && img.height ? `${img.width}x${img.height}` : 'unknown').join(', ');
+      console.log(`[IMAGE GEN] ========================================`);
+      console.log(`[IMAGE GEN] GENERATION COMPLETE`);
+      console.log(`[IMAGE GEN] Model Used: ${modelName}`);
+      console.log(`[IMAGE GEN] Resolution Param: ${resolution}`);
+      console.log(`[IMAGE GEN] Actual Output Dimensions: ${dims}`);
+      console.log(`[IMAGE GEN] ========================================`);
 
       res.json({ 
         images, 
@@ -731,7 +758,8 @@ ${prompt}
         refRequested: requestedRefCount,
         warning: refWarning,
         model: modelName,
-        resolution: resolution
+        resolution: resolution,
+        actualDimensions: images[0]?.width && images[0]?.height ? `${images[0].width}x${images[0].height}` : undefined
       });
     } catch (error) {
       console.error("Image generation error:", error);
