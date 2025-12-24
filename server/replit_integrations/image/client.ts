@@ -91,6 +91,11 @@ export async function generateImageWithResolution(
  * Uses gemini-2.5-flash-image model via Replit AI Integrations.
  */
 export async function generateImage(prompt: string): Promise<string> {
+  // Check if API keys are configured
+  if (!process.env.AI_INTEGRATIONS_GEMINI_API_KEY || !process.env.AI_INTEGRATIONS_GEMINI_BASE_URL) {
+    throw new Error("Replit AI Integrations API keys not configured. Please set AI_INTEGRATIONS_GEMINI_API_KEY and AI_INTEGRATIONS_GEMINI_BASE_URL environment variables.");
+  }
+
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash-image",
     contents: [{ role: "user", parts: [{ text: prompt }] }],

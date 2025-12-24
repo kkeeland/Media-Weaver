@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
 import { GoogleGenAI } from "@google/genai";
 import { chatStorage } from "./storage";
+import { logApiCall } from "../../middleware/apiTracking";
 
 /*
 Supported models: gemini-2.5-flash (fast), gemini-2.5-pro (advanced reasoning)
@@ -70,6 +71,11 @@ export function registerChatRoutes(app: Express): void {
 
   // Send message and get AI response (streaming)
   app.post("/api/conversations/:id/messages", async (req: Request, res: Response) => {
+    let responseStatus = 200;
+    let fullResponse = "";
+    let inputTokens = 0;
+    let outputTokens = 0;
+    
     try {
       const conversationId = parseInt(req.params.id);
       const { content } = req.body;
@@ -84,6 +90,10 @@ export function registerChatRoutes(app: Express): void {
         parts: [{ text: m.content }],
       }));
 
+      // Calculate input tokens: ~4 chars per token
+      const inputText = chatMessages.map(m => m.parts[0].text).join(" ");
+      inputTokens = Math.ceil(inputText.length / 4);
+
       // Set up SSE
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
@@ -95,14 +105,27 @@ export function registerChatRoutes(app: Express): void {
         contents: chatMessages,
       });
 
-      let fullResponse = "";
-
       for await (const chunk of stream) {
-        const content = chunk.text || "";
-        if (content) {
-          fullResponse += content;
-          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        const chunkContent = chunk.text || "";
+        if (chunkContent) {
+          fullResponse += chunkContent;
+          res.write(`data: ${JSON.stringify({ content: chunkContent })}\n\n`);
         }
+        
+        // Try to get token count from chunk if available
+        if (chunk.usageMetadata) {
+          if (chunk.usageMetadata.promptTokenCount) {
+            inputTokens = chunk.usageMetadata.promptTokenCount;
+          }
+          if (chunk.usageMetadata.candidatesTokenCount) {
+            outputTokens = (outputTokens || 0) + chunk.usageMetadata.candidatesTokenCount;
+          }
+        }
+      }
+
+      // Calculate output tokens if not provided: ~3 chars per token
+      if (!outputTokens && fullResponse) {
+        outputTokens = Math.ceil(fullResponse.length / 3);
       }
 
       // Save assistant message
@@ -110,8 +133,46 @@ export function registerChatRoutes(app: Express): void {
 
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
       res.end();
+
+      // Track successful API call
+      try {
+        await logApiCall({
+          service: "gemini-text",
+          model: "gemini-2.5-flash",
+          endpoint: "/api/conversations/:id/messages",
+          method: "POST",
+          requestData: { conversationId, messageLength: content.length },
+          responseStatus: 200,
+          tokensUsed: {
+            input: inputTokens,
+            output: outputTokens,
+          },
+        });
+      } catch (trackingError) {
+        console.error("Failed to track API call:", trackingError);
+      }
     } catch (error) {
       console.error("Error sending message:", error);
+      responseStatus = 500;
+      
+      // Track failed API call
+      try {
+        await logApiCall({
+          service: "gemini-text",
+          model: "gemini-2.5-flash",
+          endpoint: "/api/conversations/:id/messages",
+          method: "POST",
+          requestData: { error: error instanceof Error ? error.message : String(error) },
+          responseStatus: 500,
+          tokensUsed: {
+            input: inputTokens,
+            output: 0,
+          },
+        });
+      } catch (trackingError) {
+        console.error("Failed to track API call error:", trackingError);
+      }
+      
       // Check if headers already sent (SSE streaming started)
       if (res.headersSent) {
         res.write(`data: ${JSON.stringify({ error: "Failed to send message" })}\n\n`);

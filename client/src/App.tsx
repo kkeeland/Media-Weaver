@@ -9,6 +9,8 @@ import Studio from "@/pages/Studio";
 import Integrations from "@/pages/Integrations";
 import Assets from "@/pages/Assets";
 import Gallery from "@/pages/Gallery";
+import Calendar from "@/pages/Calendar";
+import Admin from "@/pages/Admin";
 
 function Router() {
   return (
@@ -16,8 +18,10 @@ function Router() {
       <Route path="/" component={Dashboard} />
       <Route path="/studio" component={Studio} />
       <Route path="/gallery" component={Gallery} />
+      <Route path="/calendar" component={Calendar} />
       <Route path="/assets" component={Assets} />
       <Route path="/integrations" component={Integrations} />
+      <Route path="/admin" component={Admin} />
       <Route component={NotFound} />
     </Switch>
   );

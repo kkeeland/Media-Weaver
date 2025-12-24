@@ -1,4 +1,4 @@
-import type { Asset, InsertAsset, Project, InsertProject, IntegrationConfig, InsertIntegrationConfig, Render, InsertRender, Feedback, InsertFeedback, PromptTemplate, InsertPromptTemplate, CreativePrompt } from "@shared/schema";
+import type { Asset, InsertAsset, Project, InsertProject, IntegrationConfig, InsertIntegrationConfig, Render, InsertRender, Feedback, InsertFeedback, PromptTemplate, InsertPromptTemplate, CreativePrompt, ScheduledPost, InsertScheduledPost } from "@shared/schema";
 
 const API_BASE = "/api";
 
@@ -18,13 +18,25 @@ export interface GenerateImagesOptions {
   resolution?: string;
 }
 
-export async function generateImages(options: GenerateImagesOptions): Promise<{ images: GeneratedImage[]; error?: string; warning?: string; refProcessed?: number; refRequested?: number; model?: string; resolution?: string; actualDimensions?: string }> {
+export async function generateImages(options: GenerateImagesOptions): Promise<{ images: GeneratedImage[]; error?: string; warning?: string; refProcessed?: number; refRequested?: number; model?: string; resolution?: string; actualDimensions?: string; details?: string }> {
   const res = await fetch(`${API_BASE}/generate/images`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(options),
   });
-  return res.json();
+  
+  const data = await res.json();
+  
+  // If the response is not OK, ensure error is set
+  if (!res.ok) {
+    return {
+      images: [],
+      error: data.error || `Image generation failed (${res.status})`,
+      details: data.details
+    };
+  }
+  
+  return data;
 }
 
 export async function generateVoice(text: string, voiceId: string): Promise<Blob> {
@@ -268,5 +280,184 @@ export async function markCreativePromptUsed(id: number): Promise<CreativePrompt
     method: "POST",
   });
   if (!res.ok) throw new Error("Failed to mark prompt as used");
+  return res.json();
+}
+
+// Admin API
+export interface ApiCallLog {
+  id: number;
+  service: string;
+  model: string;
+  endpoint: string;
+  method: string;
+  requestData: any;
+  responseStatus: number | null;
+  tokensUsed: number | null;
+  cost: string;
+  costBreakdown: any;
+  pricingDocUrl: string | null;
+  createdAt: string;
+}
+
+export interface ApiCallStats {
+  totalCost: number;
+  callCount: number;
+  byService: Record<string, { cost: number; count: number }>;
+}
+
+export interface AdminUser {
+  id: string;
+  username: string;
+}
+
+export async function adminLogin(username: string, password: string): Promise<{ success: boolean; user?: AdminUser }> {
+  const res = await fetch(`${API_BASE}/admin/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ username, password }),
+  });
+  if (!res.ok) {
+    const error = await res.json();
+    throw new Error(error.error || "Login failed");
+  }
+  return res.json();
+}
+
+export async function adminLogout(): Promise<{ success: boolean }> {
+  const res = await fetch(`${API_BASE}/admin/logout`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error("Logout failed");
+  return res.json();
+}
+
+export async function getAdminMe(): Promise<{ authenticated: boolean; user?: AdminUser }> {
+  const res = await fetch(`${API_BASE}/admin/me`, {
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error("Failed to check authentication");
+  return res.json();
+}
+
+export async function getApiCallLogs(filters?: {
+  service?: string;
+  startDate?: string;
+  endDate?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<ApiCallLog[]> {
+  const params = new URLSearchParams();
+  if (filters?.service) params.append("service", filters.service);
+  if (filters?.startDate) params.append("startDate", filters.startDate);
+  if (filters?.endDate) params.append("endDate", filters.endDate);
+  if (filters?.limit) params.append("limit", filters.limit.toString());
+  if (filters?.offset) params.append("offset", filters.offset.toString());
+  
+  const res = await fetch(`${API_BASE}/admin/calls?${params.toString()}`, {
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error("Failed to fetch API call logs");
+  return res.json();
+}
+
+export async function getApiCallStats(filters?: {
+  service?: string;
+  startDate?: string;
+  endDate?: string;
+}): Promise<ApiCallStats> {
+  const params = new URLSearchParams();
+  if (filters?.service) params.append("service", filters.service);
+  if (filters?.startDate) params.append("startDate", filters.startDate);
+  if (filters?.endDate) params.append("endDate", filters.endDate);
+  
+  const res = await fetch(`${API_BASE}/admin/stats?${params.toString()}`, {
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error("Failed to fetch API call stats");
+  return res.json();
+}
+
+// Blotato Accounts API
+export interface BlotatoAccount {
+  id: string;
+  name?: string;
+  platform?: string;
+  network?: string;
+}
+
+export async function getBlotatoAccounts(): Promise<{ accounts: BlotatoAccount[]; error?: string }> {
+  const res = await fetch(`${API_BASE}/blotato/accounts`);
+  if (!res.ok) {
+    const error = await res.json();
+    return { accounts: [], error: error.error || "Failed to fetch Blotato accounts" };
+  }
+  return res.json();
+}
+
+// Scheduled Posts API
+export async function getScheduledPosts(filters?: {
+  startDate?: string;
+  endDate?: string;
+  status?: string;
+}): Promise<ScheduledPost[]> {
+  const params = new URLSearchParams();
+  if (filters?.startDate) params.append("startDate", filters.startDate);
+  if (filters?.endDate) params.append("endDate", filters.endDate);
+  if (filters?.status) params.append("status", filters.status);
+  
+  const res = await fetch(`${API_BASE}/scheduled-posts?${params.toString()}`);
+  if (!res.ok) throw new Error("Failed to fetch scheduled posts");
+  return res.json();
+}
+
+export async function getScheduledPost(id: number): Promise<ScheduledPost> {
+  const res = await fetch(`${API_BASE}/scheduled-posts/${id}`);
+  if (!res.ok) throw new Error("Failed to fetch scheduled post");
+  return res.json();
+}
+
+export async function createScheduledPost(post: InsertScheduledPost): Promise<ScheduledPost> {
+  const res = await fetch(`${API_BASE}/scheduled-posts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(post),
+  });
+  if (!res.ok) {
+    const error = await res.json();
+    throw new Error(error.error || "Failed to create scheduled post");
+  }
+  return res.json();
+}
+
+export async function updateScheduledPost(id: number, post: Partial<InsertScheduledPost>): Promise<ScheduledPost> {
+  const res = await fetch(`${API_BASE}/scheduled-posts/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(post),
+  });
+  if (!res.ok) {
+    const error = await res.json();
+    throw new Error(error.error || "Failed to update scheduled post");
+  }
+  return res.json();
+}
+
+export async function deleteScheduledPost(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/scheduled-posts/${id}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error("Failed to delete scheduled post");
+}
+
+export async function publishScheduledPostNow(id: number): Promise<ScheduledPost> {
+  const res = await fetch(`${API_BASE}/scheduled-posts/${id}/publish-now`, {
+    method: "POST",
+  });
+  if (!res.ok) {
+    const error = await res.json();
+    throw new Error(error.error || "Failed to publish post");
+  }
   return res.json();
 }

@@ -8,7 +8,8 @@ import {
   LogOut,
   Layers,
   Database,
-  Images
+  Images,
+  Calendar as CalendarIcon
 } from "lucide-react";
 import logo from "@assets/generated_images/adaptaphoria_abstract_logo_icon.png";
 
@@ -19,6 +20,7 @@ export function Sidebar() {
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
     { href: "/studio", label: "Studio", icon: Palette },
     { href: "/gallery", label: "Gallery", icon: Images },
+    { href: "/calendar", label: "Calendar", icon: CalendarIcon },
     { href: "/assets", label: "Asset Database", icon: Database },
     { href: "/integrations", label: "Integrations", icon: Zap },
     { href: "/settings", label: "Settings", icon: Settings },

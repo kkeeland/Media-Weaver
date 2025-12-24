@@ -305,6 +305,17 @@ export default function Gallery() {
                   className="group relative rounded-xl overflow-hidden border border-border/50 hover:border-primary/50 transition-all cursor-pointer bg-card mb-3 md:mb-4 break-inside-avoid"
                   onClick={() => setSelectedRender(render)}
                   data-testid={`card-render-${render.id}`}
+                  draggable
+                  onDragStart={(e) => {
+                    const imageUrl = render.thumbnail || normalizeImageUrl(render.outputImages[0]);
+                    e.dataTransfer.setData("text/plain", JSON.stringify({
+                      type: "gallery-image",
+                      renderId: render.id,
+                      imageUrl: imageUrl,
+                      prompt: render.prompt,
+                    }));
+                    e.dataTransfer.effectAllowed = "copy";
+                  }}
                 >
                   <div className="bg-muted/20">
                     {(render.thumbnail || render.outputImages[0]) ? (

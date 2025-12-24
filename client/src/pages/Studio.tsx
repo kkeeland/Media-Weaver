@@ -42,6 +42,7 @@ import { format } from "date-fns";
 import type { Render, PromptTemplate } from "@shared/schema";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Save, FileText } from "lucide-react";
+import { Maximize2 } from "lucide-react";
 
 interface ReferenceImage {
   id: string;
@@ -100,6 +101,7 @@ export default function Studio() {
   const [selectedAssetIds, setSelectedAssetIds] = useState<Set<number>>(new Set());
   const [assetCategory, setAssetCategory] = useState<"render" | "company" | "product">("render");
   const [showSaveTemplateDialog, setShowSaveTemplateDialog] = useState(false);
+  const [isPromptDialogOpen, setIsPromptDialogOpen] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
 
@@ -134,36 +136,38 @@ export default function Studio() {
     let failedCount = 0;
     
     for (const asset of selected) {
-      const url = asset.url || '';
-      const isValidUrl = url.startsWith('/objects/') || url.startsWith('data:') || url.startsWith('http');
+      let url = asset.url || '';
       
-      if (isValidUrl) {
-        // URL is already valid, use it directly
-        newRefs.push({
-          id: `asset-${asset.id}`,
-          url: asset.url,
-          name: asset.title
-        });
-      } else if (url.includes('[base64-stripped]') || !url) {
-        // URL was stripped - fetch full asset data from server
+      // If URL is stripped or invalid, fetch full asset data
+      if (url.includes('[base64-stripped]') || !url || (!url.startsWith('/objects/') && !url.startsWith('data:') && !url.startsWith('http'))) {
         try {
+          console.log(`[Studio] Fetching full asset data for asset ${asset.id} (URL was: ${url.substring(0, 50)})`);
           const fullAsset = await fetch(`/api/assets/${asset.id}`).then(r => r.json());
-          if (fullAsset.url && (fullAsset.url.startsWith('/objects/') || fullAsset.url.startsWith('data:'))) {
-            newRefs.push({
-              id: `asset-${asset.id}`,
-              url: fullAsset.url,
-              name: asset.title
-            });
+          if (fullAsset.url && (fullAsset.url.startsWith('/objects/') || fullAsset.url.startsWith('data:') || fullAsset.url.startsWith('http'))) {
+            url = fullAsset.url;
+            console.log(`[Studio] ✓ Got valid URL for asset ${asset.id}: ${url.substring(0, 50)}...`);
           } else {
-            console.warn(`[Studio] Asset ${asset.id} has no valid URL even after fetching full data`);
+            console.warn(`[Studio] ✗ Asset ${asset.id} has no valid URL even after fetching full data:`, fullAsset.url?.substring(0, 50));
             failedCount++;
+            continue;
           }
         } catch (err) {
-          console.error(`[Studio] Failed to fetch full asset ${asset.id}:`, err);
+          console.error(`[Studio] ✗ Failed to fetch full asset ${asset.id}:`, err);
           failedCount++;
+          continue;
         }
+      }
+      
+      // Validate final URL before adding
+      if (url.startsWith('/objects/') || url.startsWith('data:') || url.startsWith('http')) {
+        newRefs.push({
+          id: `asset-${asset.id}`,
+          url: url,
+          name: asset.title
+        });
+        console.log(`[Studio] ✓ Added asset ${asset.id} as reference with URL: ${url.substring(0, 50)}...`);
       } else {
-        console.warn(`[Studio] Skipping asset ${asset.id} with unrecognized URL: "${url.substring(0, 80)}"`);
+        console.warn(`[Studio] ✗ Skipping asset ${asset.id} with invalid URL format: "${url.substring(0, 80)}"`);
         failedCount++;
       }
     }
@@ -273,77 +277,155 @@ export default function Studio() {
     setIsGenerating(true);
     
     try {
-      const referenceBase64 = refImages.map(img => img.url);
-      console.log(`[Studio] Generating with ${refImages.length} reference images:`, refImages.map(img => ({ id: img.id, urlPreview: img.url.substring(0, 50) })));
-      const result = await generateImages({
-        prompt,
-        n: variationCount,
-        referenceImages: referenceBase64,
-        aspectRatio,
-        resolution
-      });
-      
-      if (result.error) {
-        toast({
-          title: "Generation failed",
-          description: result.error,
-          variant: "destructive"
+      // Filter and validate reference images before sending
+      const validRefImages = refImages
+        .map(img => img.url)
+        .filter(url => {
+          // Accept data: URLs, /objects/ paths, or HTTP/HTTPS URLs
+          const isValid = url.startsWith('data:') || url.startsWith('/objects/') || url.startsWith('http://') || url.startsWith('https://');
+          if (!isValid) {
+            console.warn(`[Studio] Skipping invalid reference image URL: ${url.substring(0, 100)}`);
+          }
+          return isValid;
         });
-        return;
-      }
-
-      if (result.images && result.images.length > 0) {
-        const imageUrls = result.images.map(img => img.url);
-        setGeneratedImages(imageUrls);
-        setSelectedImage(imageUrls[0]);
-        setMobilePreviewOpen(true);
+      
+      console.log(`[Studio] Generating ${variationCount} variation(s) with ${validRefImages.length}/${refImages.length} valid reference images`);
+      console.log(`[Studio] Reference image URLs (first 100 chars each):`, validRefImages.map(url => url.substring(0, 100)));
+      
+      // Generate variations sequentially, one at a time
+      const allImages: string[] = [];
+      const allThumbnails: (string | null)[] = [];
+      
+      for (let i = 0; i < variationCount; i++) {
+        console.log(`[Studio] Generating variation ${i + 1}/${variationCount}...`);
         
-        // Store model/resolution info for display
-        if (result.model && result.resolution) {
-          setLastGenInfo({ 
-            model: result.model, 
-            resolution: result.resolution,
-            actualDimensions: result.actualDimensions 
+        const result = await generateImages({
+          prompt,
+          n: 1, // Always generate 1 at a time
+          referenceImages: validRefImages,
+          aspectRatio,
+          resolution
+        });
+        
+        if (result.error) {
+          toast({
+            title: `Generation ${i + 1} failed`,
+            description: result.details ? `${result.error}\n\n${result.details}` : result.error,
+            variant: "destructive",
+            duration: 10000
           });
+          // Continue with next variation even if one fails
+          continue;
         }
 
-        for (const img of result.images) {
+        if (result.images && result.images.length > 0) {
+          const newImageUrl = result.images[0].url;
+          const newThumbnail = result.images[0].thumbnail || null;
+          
+          allImages.push(newImageUrl);
+          allThumbnails.push(newThumbnail);
+          
+          // Save as asset immediately
           try {
             await createAsset({
-              title: `Generated - ${new Date().toLocaleString()}`,
+              title: `Generated ${i + 1}/${variationCount} - ${new Date().toLocaleString()}`,
               type: "image",
-              url: img.url,
-              thumbnail: img.thumbnail || null,
+              url: newImageUrl,
+              thumbnail: newThumbnail,
               tags: ["generated", "nano-banana"],
               category: "render",
               size: null
             });
           } catch (err) {
-            console.error("Failed to save generated image:", err);
+            console.error(`Failed to save generated image ${i + 1}:`, err);
+          }
+          
+          // Update UI immediately as each image completes
+          setGeneratedImages([...allImages]);
+          setSelectedImage(newImageUrl);
+          setMobilePreviewOpen(true);
+          
+          console.log(`[Studio] ✓ Variation ${i + 1}/${variationCount} completed`);
+          
+          // Store model/resolution info for display (use from last result)
+          if (result.model && result.resolution) {
+            setLastGenInfo({ 
+              model: result.model, 
+              resolution: result.resolution,
+              actualDimensions: result.actualDimensions 
+            });
           }
         }
+      }
+      
+      if (allImages.length === 0) {
+        toast({
+          title: "Generation failed",
+          description: "No images were generated successfully.",
+          variant: "destructive"
+        });
+        setIsGenerating(false);
+        return;
+      }
+
+      if (allImages.length > 0) {
+        // Final update with all images
+        setGeneratedImages(allImages);
+        setSelectedImage(allImages[0]);
+        setMobilePreviewOpen(true);
+        
+        // Invalidate assets query to refresh the list
         queryClient.invalidateQueries({ queryKey: ["/api/assets"] });
 
+        // Save render to history with all generated images
         try {
+          // Save reference images that were actually used in generation
+          const referenceImagesToSave = validRefImages.length > 0 ? validRefImages : [];
+          console.log(`[Studio] Saving render with ${referenceImagesToSave.length} reference images and ${allImages.length} output images`);
+          
+          // Get model info from a test call (they should all be the same)
+          let modelInfo = { model: "Nano Pro v2", resolution: resolution };
+          try {
+            const testResult = await generateImages({
+              prompt,
+              n: 1,
+              referenceImages: validRefImages,
+              aspectRatio,
+              resolution
+            });
+            if (testResult.model && testResult.resolution) {
+              modelInfo = { model: testResult.model, resolution: testResult.resolution };
+            }
+          } catch (err) {
+            console.warn("Could not fetch model info for render save:", err);
+          }
+          
           await createRender({
             prompt,
             aspectRatio,
-            model: result.model || "Nano Pro v2",
-            referenceImages: referenceBase64,
-            outputImages: imageUrls,
-            thumbnail: result.images[0]?.thumbnail || null,
-            settings: { variationCount, resolution: result.resolution || resolution, actualModel: result.model }
+            model: modelInfo.model,
+            referenceImages: referenceImagesToSave,
+            outputImages: allImages,
+            thumbnail: allThumbnails[0] || null,
+            settings: { variationCount, resolution: modelInfo.resolution, actualModel: modelInfo.model }
           });
           queryClient.invalidateQueries({ queryKey: ["/api/renders"] });
+          console.log(`[Studio] ✓ Render saved successfully with ${referenceImagesToSave.length} reference images and ${allImages.length} output images`);
         } catch (err) {
           console.error("Failed to save render to history:", err);
         }
         
-        // Show warning if some reference images couldn't be processed
-        if (result.warning) {
+        // Show completion message
+        if (allImages.length === variationCount) {
           toast({
-            title: "Generation Complete (with warning)",
-            description: result.warning,
+            title: "Generation complete",
+            description: `Successfully generated ${allImages.length} variation(s)`,
+            variant: "default"
+          });
+        } else if (allImages.length > 0) {
+          toast({
+            title: "Generation partially complete",
+            description: `Generated ${allImages.length} of ${variationCount} variation(s)`,
             variant: "default"
           });
         } else {
@@ -384,8 +466,9 @@ export default function Studio() {
       
       if (fullRender.referenceImages?.length > 0) {
         // Filter out invalid URLs (like [base64-stripped] placeholders)
+        // Also accept HTTP URLs as they can be fetched by the server
         const validUrls = fullRender.referenceImages.filter((url: string) => 
-          url.startsWith('/objects/') || url.startsWith('data:')
+          url && (url.startsWith('/objects/') || url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://'))
         );
         const invalidCount = fullRender.referenceImages.length - validUrls.length;
         
@@ -398,7 +481,8 @@ export default function Studio() {
           url,
           name: `Reference ${i + 1}`
         }));
-        console.log(`[Studio] Setting refImages:`, newRefImages.map((img: any) => ({ id: img.id, urlPreview: img.url.substring(0, 50) })));
+        console.log(`[Studio] Loaded ${newRefImages.length}/${fullRender.referenceImages.length} valid reference images from render`);
+        console.log(`[Studio] Reference URLs (first 100 chars):`, newRefImages.map((img: any) => img.url.substring(0, 100)));
         setRefImages(newRefImages);
         
         if (invalidCount > 0 && validUrls.length === 0) {
@@ -573,6 +657,16 @@ export default function Studio() {
                         >
                           <Save className="w-3 h-3 mr-1" />
                           Save
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          onClick={() => setIsPromptDialogOpen(true)}
+                          title="Open large prompt editor"
+                          data-testid="button-open-prompt-modal"
+                        >
+                          <Maximize2 className="w-3 h-3" />
                         </Button>
                       </div>
                     </div>
@@ -957,17 +1051,49 @@ export default function Studio() {
                       data-testid={`button-load-render-${render.id}`}
                     >
                       <div className="aspect-video relative overflow-hidden">
-                        {render.outputImages[0] ? (
-                          <img 
-                            src={render.outputImages[0]} 
-                            alt="" 
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-muted/20 flex items-center justify-center">
-                            <Wand2 className="w-6 h-6 text-muted-foreground" />
-                          </div>
-                        )}
+                        {(() => {
+                          // Prefer thumbnail or preview image, then fall back to output images
+                          let imageUrl: string | null = null;
+                          
+                          if (render.thumbnail) {
+                            imageUrl = render.thumbnail;
+                          } else if (render.previewImages && render.previewImages.length > 0) {
+                            imageUrl = render.previewImages[0];
+                          } else {
+                            // Filter out [base64-stripped] placeholders and get first valid image
+                            const validImages = render.outputImages.filter(img => 
+                              img && !img.startsWith('[base64') && (img.startsWith('/objects/') || img.startsWith('data:') || img.startsWith('http'))
+                            );
+                            imageUrl = validImages[0] || null;
+                          }
+                          
+                          if (imageUrl) {
+                            return (
+                              <img 
+                                src={imageUrl} 
+                                alt="" 
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                onError={(e) => {
+                                  // If image fails to load, show placeholder
+                                  const target = e.target as HTMLImageElement;
+                                  target.style.display = 'none';
+                                  const parent = target.parentElement;
+                                  if (parent && !parent.querySelector('.error-placeholder')) {
+                                    const placeholder = document.createElement('div');
+                                    placeholder.className = 'error-placeholder w-full h-full bg-muted/20 flex items-center justify-center';
+                                    placeholder.innerHTML = '<svg class="w-6 h-6 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>';
+                                    parent.appendChild(placeholder);
+                                  }
+                                }}
+                              />
+                            );
+                          }
+                          return (
+                            <div className="w-full h-full bg-muted/20 flex items-center justify-center">
+                              <Wand2 className="w-6 h-6 text-muted-foreground" />
+                            </div>
+                          );
+                        })()}
                         {render.outputImages.length > 1 && (
                           <div className="absolute top-1 right-1 bg-black/70 rounded px-1.5 py-0.5 text-[10px] text-white">
                             +{render.outputImages.length - 1}
@@ -1159,6 +1285,34 @@ export default function Studio() {
                 Save Template
               </Button>
             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Prompt fullscreen dialog */}
+      <Dialog open={isPromptDialogOpen} onOpenChange={setIsPromptDialogOpen}>
+        <DialogContent className="sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>Edit Prompt</DialogTitle>
+            <p className="text-sm text-muted-foreground">
+              Expand the prompt for more visibility. Changes here update the main prompt.
+            </p>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Label className="text-xs uppercase text-muted-foreground font-bold tracking-wider">Prompt</Label>
+            <Textarea
+              autoFocus
+              placeholder="Describe your Nano Banana masterpiece..."
+              className="min-h-[320px] bg-secondary/50 border-white/10 resize-none focus:border-primary/50 transition-colors"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              data-testid="textarea-prompt-modal"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setIsPromptDialogOpen(false)}>
+              Close
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

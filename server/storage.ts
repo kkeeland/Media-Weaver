@@ -7,6 +7,8 @@ import {
   feedback,
   promptTemplates,
   creativePrompts,
+  apiCallLogs,
+  scheduledPosts,
   type User, 
   type InsertUser,
   type Asset,
@@ -22,10 +24,14 @@ import {
   type PromptTemplate,
   type InsertPromptTemplate,
   type CreativePrompt,
-  type InsertCreativePrompt
+  type InsertCreativePrompt,
+  type ApiCallLog,
+  type InsertApiCallLog,
+  type ScheduledPost,
+  type InsertScheduledPost
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and, gte, lte } from "drizzle-orm";
 
 export interface IStorage {
   // User methods
@@ -79,6 +85,19 @@ export interface IStorage {
   markCreativePromptUsed(id: number): Promise<CreativePrompt>;
   deleteCreativePrompt(id: number): Promise<void>;
   clearOldCreativePrompts(): Promise<void>;
+  
+  // API Call Log methods
+  createApiCallLog(log: InsertApiCallLog): Promise<ApiCallLog>;
+  getApiCallLogs(filters?: { service?: string; startDate?: Date; endDate?: Date; limit?: number; offset?: number }): Promise<ApiCallLog[]>;
+  getApiCallStats(filters?: { service?: string; startDate?: Date; endDate?: Date }): Promise<{ totalCost: number; callCount: number; byService: Record<string, { cost: number; count: number }> }>;
+  
+  // Scheduled Post methods
+  getScheduledPosts(filters?: { startDate?: Date; endDate?: Date; status?: string }): Promise<ScheduledPost[]>;
+  getScheduledPost(id: number): Promise<ScheduledPost | undefined>;
+  createScheduledPost(post: InsertScheduledPost): Promise<ScheduledPost>;
+  updateScheduledPost(id: number, post: Partial<InsertScheduledPost>): Promise<ScheduledPost>;
+  deleteScheduledPost(id: number): Promise<void>;
+  getScheduledPostsByDateRange(startDate: Date, endDate: Date): Promise<ScheduledPost[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -290,6 +309,142 @@ export class DatabaseStorage implements IStorage {
   async clearOldCreativePrompts(): Promise<void> {
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     await db.delete(creativePrompts).where(eq(creativePrompts.used, true));
+  }
+  
+  // API Call Log methods
+  async createApiCallLog(insertLog: InsertApiCallLog): Promise<ApiCallLog> {
+    const [log] = await db.insert(apiCallLogs).values(insertLog).returning();
+    return log;
+  }
+  
+  async getApiCallLogs(filters?: { service?: string; startDate?: Date; endDate?: Date; limit?: number; offset?: number }): Promise<ApiCallLog[]> {
+    let query = db.select().from(apiCallLogs);
+    const conditions = [];
+    
+    if (filters?.service) {
+      conditions.push(eq(apiCallLogs.service, filters.service));
+    }
+    if (filters?.startDate) {
+      conditions.push(gte(apiCallLogs.createdAt, filters.startDate));
+    }
+    if (filters?.endDate) {
+      conditions.push(lte(apiCallLogs.createdAt, filters.endDate));
+    }
+    
+    if (conditions.length > 0) {
+      query = query.where(and(...conditions)) as any;
+    }
+    
+    query = query.orderBy(desc(apiCallLogs.createdAt));
+    
+    if (filters?.limit) {
+      query = query.limit(filters.limit) as any;
+    }
+    if (filters?.offset) {
+      query = query.offset(filters.offset) as any;
+    }
+    
+    return await query;
+  }
+  
+  async getApiCallStats(filters?: { service?: string; startDate?: Date; endDate?: Date }): Promise<{ totalCost: number; callCount: number; byService: Record<string, { cost: number; count: number }> }> {
+    let query = db.select().from(apiCallLogs);
+    const conditions = [];
+    
+    if (filters?.service) {
+      conditions.push(eq(apiCallLogs.service, filters.service));
+    }
+    if (filters?.startDate) {
+      conditions.push(gte(apiCallLogs.createdAt, filters.startDate));
+    }
+    if (filters?.endDate) {
+      conditions.push(lte(apiCallLogs.createdAt, filters.endDate));
+    }
+    
+    if (conditions.length > 0) {
+      query = query.where(and(...conditions)) as any;
+    }
+    
+    const logs = await query;
+    
+    let totalCost = 0;
+    const byService: Record<string, { cost: number; count: number }> = {};
+    
+    for (const log of logs) {
+      const cost = parseFloat(log.cost || "0");
+      totalCost += cost;
+      
+      if (!byService[log.service]) {
+        byService[log.service] = { cost: 0, count: 0 };
+      }
+      byService[log.service].cost += cost;
+      byService[log.service].count += 1;
+    }
+    
+    return {
+      totalCost,
+      callCount: logs.length,
+      byService,
+    };
+  }
+  
+  // Scheduled Post methods
+  async getScheduledPosts(filters?: { startDate?: Date; endDate?: Date; status?: string }): Promise<ScheduledPost[]> {
+    let query = db.select().from(scheduledPosts);
+    const conditions = [];
+    
+    if (filters?.startDate) {
+      conditions.push(gte(scheduledPosts.scheduledAt, filters.startDate));
+    }
+    if (filters?.endDate) {
+      conditions.push(lte(scheduledPosts.scheduledAt, filters.endDate));
+    }
+    if (filters?.status) {
+      conditions.push(eq(scheduledPosts.status, filters.status));
+    }
+    
+    if (conditions.length > 0) {
+      query = query.where(and(...conditions)) as any;
+    }
+    
+    return await query.orderBy(scheduledPosts.scheduledAt);
+  }
+  
+  async getScheduledPost(id: number): Promise<ScheduledPost | undefined> {
+    const [post] = await db.select().from(scheduledPosts).where(eq(scheduledPosts.id, id));
+    return post || undefined;
+  }
+  
+  async createScheduledPost(insertPost: InsertScheduledPost): Promise<ScheduledPost> {
+    const [post] = await db
+      .insert(scheduledPosts)
+      .values(insertPost)
+      .returning();
+    return post;
+  }
+  
+  async updateScheduledPost(id: number, updateData: Partial<InsertScheduledPost>): Promise<ScheduledPost> {
+    const [post] = await db
+      .update(scheduledPosts)
+      .set({ ...updateData, updatedAt: new Date() })
+      .where(eq(scheduledPosts.id, id))
+      .returning();
+    return post;
+  }
+  
+  async deleteScheduledPost(id: number): Promise<void> {
+    await db.delete(scheduledPosts).where(eq(scheduledPosts.id, id));
+  }
+  
+  async getScheduledPostsByDateRange(startDate: Date, endDate: Date): Promise<ScheduledPost[]> {
+    return await db
+      .select()
+      .from(scheduledPosts)
+      .where(and(
+        gte(scheduledPosts.scheduledAt, startDate),
+        lte(scheduledPosts.scheduledAt, endDate)
+      ))
+      .orderBy(scheduledPosts.scheduledAt);
   }
 }
 

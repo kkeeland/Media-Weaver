@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, serial, integer, timestamp, jsonb, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, serial, integer, timestamp, jsonb, boolean, numeric } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -172,3 +172,47 @@ export const insertCreativePromptSchema = createInsertSchema(creativePrompts).om
 });
 export type InsertCreativePrompt = z.infer<typeof insertCreativePromptSchema>;
 export type CreativePrompt = typeof creativePrompts.$inferSelect;
+
+export const apiCallLogs = pgTable("api_call_logs", {
+  id: serial("id").primaryKey(),
+  service: text("service").notNull(), // e.g., "gemini-image", "gemini-text", "veo"
+  model: text("model").notNull(), // e.g., "gemini-3-pro-image-preview", "gemini-2.5-flash"
+  endpoint: text("endpoint").notNull(), // API endpoint called
+  method: text("method").notNull().default("POST"), // HTTP method
+  requestData: jsonb("request_data"), // Request parameters
+  responseStatus: integer("response_status"), // HTTP status code
+  tokensUsed: integer("tokens_used"), // Input/output tokens if applicable
+  cost: numeric("cost", { precision: 10, scale: 6 }).notNull().default("0"), // Calculated cost in USD
+  costBreakdown: jsonb("cost_breakdown"), // Detailed cost calculation
+  pricingDocUrl: text("pricing_doc_url"), // Link to pricing documentation
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertApiCallLogSchema = createInsertSchema(apiCallLogs).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertApiCallLog = z.infer<typeof insertApiCallLogSchema>;
+export type ApiCallLog = typeof apiCallLogs.$inferSelect;
+
+export const scheduledPosts = pgTable("scheduled_posts", {
+  id: serial("id").primaryKey(),
+  renderId: integer("render_id").references(() => renders.id, { onDelete: "set null" }),
+  imageUrl: text("image_url").notNull(),
+  content: text("content"),
+  scheduledAt: timestamp("scheduled_at").notNull(),
+  networks: text("networks").array().notNull().default(sql`ARRAY[]::text[]`),
+  blotatoPostId: text("blotato_post_id"),
+  blotatoMediaUrl: text("blotato_media_url"),
+  status: text("status").notNull().default("draft"), // draft, scheduled, published, failed
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertScheduledPostSchema = createInsertSchema(scheduledPosts).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type InsertScheduledPost = z.infer<typeof insertScheduledPostSchema>;
+export type ScheduledPost = typeof scheduledPosts.$inferSelect;
